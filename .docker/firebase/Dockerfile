@@ -1,4 +1,4 @@
-FROM node:22-slim
+FROM node:26-slim
 
 # The Auth emulator is part of firebase-tools and needs no Java (only the
 # Firestore/Storage emulators do).
