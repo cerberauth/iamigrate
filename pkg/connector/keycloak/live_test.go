@@ -19,6 +19,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector"
 	"github.com/cerberauth/iamigrate/pkg/connector/fixture"
 	"github.com/cerberauth/iamigrate/pkg/connector/keycloak"
+	"github.com/cerberauth/iamigrate/pkg/exportrecord/exportrecordtest"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
 	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/require"
@@ -359,4 +360,75 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// TestLiveKeycloakExportRecord runs the export.record strategy over a real
+// `kc.sh export` file: one user is dropped, another replaced (its first name
+// changed), and the rest kept. Its credentials never reach the handler, yet
+// after the replacement the exported users still log in on a second realm,
+// the replaced one included: the credentials were put back.
+func TestLiveKeycloakExportRecord(t *testing.T) {
+	admin := newLiveAdmin(t)
+	container := os.Getenv("KEYCLOAK_CONTAINER")
+	if container == "" {
+		t.Skip("skipping live Keycloak export test: KEYCLOAK_CONTAINER not set")
+	}
+
+	users, key := generateFixture(t, []fixture.IdentifierSpec{{fixture.IdentifierEmail, fixture.IdentifierUsername}})
+	require.GreaterOrEqual(t, len(key.Entries), 3)
+	source := admin.setupRealm(t)
+	importUsers(t, keycloak.New(admin.client(source)), users)
+	exportPath := filepath.Join(t.TempDir(), "realm.json")
+	kcExport(t, container, source, exportPath)
+
+	matches := func(rec map[string]any, e fixture.AnswerKeyEntry) bool {
+		u, _ := rec["username"].(string)
+		return strings.EqualFold(u, e.Username) || strings.EqualFold(u, e.Email)
+	}
+	dropped, replaced := key.Entries[0], key.Entries[1]
+	h := exportrecordtest.New(t, func(_ string, rec map[string]any) map[string]any {
+		switch {
+		case matches(rec, dropped):
+			return exportrecordtest.Drop("internal account")
+		case matches(rec, replaced):
+			rec["firstName"] = "Replaced"
+			return exportrecordtest.Replace(rec)
+		}
+		return map[string]any{"action": "keep"}
+	})
+
+	var buf bytes.Buffer
+	w := cmf.NewWriter(&buf)
+	manifest, err := keycloak.New(nil).Export(h.Context, w, keycloak.ExportOptions{Path: exportPath, Mapping: h.Mapping})
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+
+	require.Len(t, h.Keys(), len(key.Entries), "every user of the realm export reached the handler, keyed by its Keycloak ID")
+	for _, k := range h.Keys() {
+		require.NotContains(t, h.Record(k), "credentials", "no password hash or OTP secret is sent")
+	}
+	require.Equal(t, len(key.Entries)-1, manifest.RecordCount)
+	require.Len(t, manifest.SkippedRecords, 1)
+	require.Equal(t, "internal account", manifest.SkippedRecords[0].Reason)
+
+	var sawReplaced bool
+	r := readerOf(t, buf.Bytes())
+	for {
+		u, err := r.ReadUser()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		if strings.EqualFold(u.Username, replaced.Username) {
+			sawReplaced = true
+			require.Equal(t, "Replaced", u.Profile.GivenName)
+			require.NotNil(t, u.Password, "the replaced user keeps its password hash")
+		}
+	}
+	require.True(t, sawReplaced)
+
+	dest := admin.setupRealm(t)
+	importUsers(t, keycloak.New(admin.client(dest)), buf.Bytes())
+	kept := fixture.AnswerKey{Entries: key.Entries[1:]}
+	loginAll(t, admin.baseURL, dest, kept)
 }

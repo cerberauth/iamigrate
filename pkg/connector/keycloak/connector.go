@@ -16,6 +16,7 @@ import (
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/exportrecord"
 	"github.com/cerberauth/iamigrate/pkg/hooks"
 	"github.com/cerberauth/iamigrate/pkg/importprep"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
@@ -34,7 +35,16 @@ type ExportOptions struct {
 	// Path is a `kc.sh export --realm <name>` output: the --file JSON file,
 	// or the --dir directory.
 	Path string
+	// Mapping's export.record strategy, if it has one, sees each user
+	// representation as the realm export holds it, keyed by its ID, before it
+	// is mapped. Its credentials are not sent to the handler.
+	Mapping mapping.Mapping
 }
+
+// recordChunk is how many user representations are gathered before they
+// go through export.record, which sends them in batches of the handler's
+// batch size.
+const recordChunk = 500
 
 // Connector is the Keycloak SourceConnector and TargetConnector.
 type Connector struct {
@@ -135,6 +145,53 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 		return manifest, err
 	}
 	bar := progress.FromContext(ctx)
+	records, err := exportrecord.New(ctx, opts.Mapping, "credentials")
+	if err != nil {
+		return manifest, err
+	}
+
+	emit := func(rep userRepresentation) error {
+		u, skipReason, err := userFromRepresentation(rep, Name)
+		if err != nil {
+			return err
+		}
+		if skipReason != "" {
+			manifest.SkippedRecords = append(manifest.SkippedRecords, connector.SkippedRecord{
+				SourceID: rep.ID, Reason: skipReason,
+			})
+			return nil
+		}
+		if err := w.WriteUser(u); err != nil {
+			return fmt.Errorf("keycloak: writing user %s: %w", u.SourceID, err)
+		}
+		manifest.RecordCount++
+		if u.Password != nil {
+			manifest.HashAlgorithmCounts[u.Password.Algorithm]++
+		}
+		for _, f := range u.MFAFactors {
+			if !f.Portable {
+				manifest.NonPortableMFACounts[f.Type]++
+			}
+		}
+		return nil
+	}
+	var pending []userRepresentation
+	flush := func() error {
+		kept, dropped, err := exportrecord.Apply(ctx, records, pending, func(r userRepresentation) string { return r.ID })
+		pending = pending[:0]
+		if err != nil {
+			return err
+		}
+		manifest.SkippedRecords = append(manifest.SkippedRecords, dropped...)
+		bar.Add(len(dropped))
+		for _, rep := range kept {
+			bar.Add(1)
+			if err := emit(rep); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 
 	for _, path := range files {
 		f, err := os.Open(path)
@@ -145,28 +202,12 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			bar.Add(1)
-			u, skipReason, err := userFromRepresentation(rep, Name)
-			if err != nil {
-				return err
+			if records == nil {
+				bar.Add(1)
+				return emit(rep)
 			}
-			if skipReason != "" {
-				manifest.SkippedRecords = append(manifest.SkippedRecords, connector.SkippedRecord{
-					SourceID: rep.ID, Reason: skipReason,
-				})
-				return nil
-			}
-			if err := w.WriteUser(u); err != nil {
-				return fmt.Errorf("keycloak: writing user %s: %w", u.SourceID, err)
-			}
-			manifest.RecordCount++
-			if u.Password != nil {
-				manifest.HashAlgorithmCounts[u.Password.Algorithm]++
-			}
-			for _, f := range u.MFAFactors {
-				if !f.Portable {
-					manifest.NonPortableMFACounts[f.Type]++
-				}
+			if pending = append(pending, rep); len(pending) >= recordChunk {
+				return flush()
 			}
 			return nil
 		})
@@ -174,6 +215,9 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 		if err != nil {
 			return manifest, fmt.Errorf("%s: %w", path, err)
 		}
+	}
+	if err := flush(); err != nil {
+		return manifest, err
 	}
 
 	return manifest, nil

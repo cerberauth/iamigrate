@@ -12,6 +12,8 @@ import (
 	"strconv"
 )
 
+const jsonContentType = "application/json"
+
 // Message formats a publish-only handler can send.
 const (
 	// FormatIamigrate is the Envelope, as a webhook gets it.
@@ -248,7 +250,7 @@ func (p *Publisher) message(env Envelope) (Message, error) {
 		if err != nil {
 			return m, err
 		}
-		m.ContentType, m.Body = "application/json", body
+		m.ContentType, m.Body = jsonContentType, body
 		m.Attributes = map[string]string{"hook": env.Hook, "event_id": env.EventID}
 		if env.JobID != "" {
 			m.Attributes["job_id"] = env.JobID
@@ -261,14 +263,14 @@ func (p *Publisher) message(env Envelope) (Message, error) {
 		if err != nil {
 			return m, err
 		}
-		m.ContentType, m.Body, m.Attributes, m.Binary = "application/json", body, attrs, true
+		m.ContentType, m.Body, m.Attributes, m.Binary = jsonContentType, body, attrs, true
 		return m, nil
 	}
 	ev := make(map[string]any, len(attrs)+2)
 	for k, v := range attrs {
 		ev[k] = v
 	}
-	ev["datacontenttype"] = "application/json"
+	ev["datacontenttype"] = jsonContentType
 	ev["data"] = env.Data
 	body, err := json.Marshal(ev)
 	if err != nil {

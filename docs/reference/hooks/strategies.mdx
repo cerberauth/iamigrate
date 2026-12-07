@@ -40,11 +40,14 @@ A handler deciding about a user gets who they are, **never their credentials**: 
 
 ### `export.record`
 
-Each raw record a flat file holds, as read and before the mapping's fields apply. Configured in the flat-file source's mapping (`export --mapping`, `job create --source-mapping`). Other sources don't have it.
+Each raw record a source returns, as read and before it is mapped to CMF: the rows of a flat file, and the identities, users and accounts the Kratos, Keycloak, Firebase and Auth0 sources read. The SQL source maps its columns itself and doesn't have it.
 
-- Key: `record <n>`, the record's position from 1, as it has no source ID yet.
-- Item: `{"record": {"<column>": "<value>", ...}}`.
-- Result: `{"action": "keep"}` (or `{}`), `{"action": "drop", "reason": "..."}`, or `{"action": "replace", "record": {...}}`. A dropped record is listed under the manifest's `skipped_records`, as `record <n>`.
+Configured in the source's mapping: for a flat file, `export --mapping` or `job create --source-mapping`; for the others, a job's `--mapping`, whose `export.record` strategy the job's export step applies (standalone `export --mapping` only takes a flat-file or SQL source).
+
+- Key: for a flat file, `record <n>`, the record's position from 1, as it has no source ID yet. For the other sources, the record's own ID: a Kratos identity's `id`, a Keycloak user's `id`, a Firebase account's `localId`, an Auth0 user's `user_id`. A record that has none (an Auth0 export line without `user_id`) is skipped without being sent.
+- Item: `{"record": {...}}`: for a flat file `{"<column>": "<value>", ...}`; for the others the record as the source returned it (a Keycloak `userRepresentation`, a Firebase account with `localId`, `email`, `providerUserInfo`, ... and so on, with the source's own field names).
+- Result: `{"action": "keep"}` (or `{}`), `{"action": "drop", "reason": "..."}`, or `{"action": "replace", "record": {...}}`. A dropped record is listed under the manifest's `skipped_records` by its key, and the manifest's counts are those of the users written. A replacement is a whole record of the source's shape, not a patch: send back what you were sent, changed.
+- **Credentials are not sent.** The password hashes and MFA secrets of the raw record are removed before it goes to the handler (a Kratos identity's `credentials`, a Keycloak user's `credentials`, a Firebase account's `passwordHash` and `salt`), and put back on a record you replace, unless the replacement sets them itself. Auth0's export has none to send. A flat file's columns are sent as they are, so keep password columns out of a flat file that goes to a handler you don't trust.
 
 ### `id.source`
 

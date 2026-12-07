@@ -10,6 +10,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const webhookKind = "webhook"
+
 // KindConfig is the configuration of a handler kind other than webhook,
 // decoded from its entry in hooks.yaml.
 type KindConfig interface {
@@ -57,7 +59,7 @@ var (
 func RegisterKind(name string, k Kind) {
 	kindsMu.Lock()
 	defer kindsMu.Unlock()
-	if name == "" || name == "webhook" {
+	if name == "" || name == webhookKind {
 		panic("hooks: invalid handler kind name " + name)
 	}
 	if _, dup := kinds[name]; dup {
@@ -80,7 +82,7 @@ func lookupKind(name string) (Kind, bool) {
 func KindNames() []string {
 	kindsMu.RLock()
 	defer kindsMu.RUnlock()
-	names := []string{"webhook"}
+	names := []string{webhookKind}
 	for n := range kinds {
 		names = append(names, n)
 	}
@@ -106,7 +108,7 @@ func (h *HandlerConfig) UnmarshalYAML(n *yaml.Node) error {
 		return fmt.Errorf("line %d: a handler has exactly one kind (%s)", n.Line, strings.Join(KindNames(), ", "))
 	}
 	key, val := n.Content[0], n.Content[1]
-	if key.Value == "webhook" {
+	if key.Value == webhookKind {
 		var w WebhookConfig
 		if err := strictDecode(val, &w); err != nil {
 			return err
@@ -142,7 +144,7 @@ func strictDecode(n *yaml.Node, v any) error {
 func (h HandlerConfig) Kind() string {
 	switch {
 	case h.Webhook != nil:
-		return "webhook"
+		return webhookKind
 	default:
 		return h.kind
 	}

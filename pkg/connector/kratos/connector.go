@@ -11,6 +11,7 @@ import (
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/exportrecord"
 	"github.com/cerberauth/iamigrate/pkg/hooks"
 	"github.com/cerberauth/iamigrate/pkg/importprep"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
@@ -26,6 +27,10 @@ const defaultPageSize = 250
 // a source.
 type ExportOptions struct {
 	connector.BaseExportOptions
+	// Mapping's export.record strategy, if it has one, sees each identity
+	// as the Admin API returned it, keyed by its ID, before it is mapped.
+	// Its credentials are not sent to the handler.
+	Mapping mapping.Mapping
 }
 
 // Connector is the Ory Kratos SourceConnector and TargetConnector.
@@ -77,6 +82,11 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 		NonPortableMFACounts: map[cmf.MFAType]int{},
 	}
 	bar := progress.FromContext(ctx)
+	opts, _ := eo.(ExportOptions)
+	records, err := exportrecord.New(ctx, opts.Mapping, "credentials")
+	if err != nil {
+		return manifest, err
+	}
 
 	path := "/admin/identities?per_page=" + strconv.Itoa(defaultPageSize) + "&include_credential=password"
 	for path != "" {
@@ -91,6 +101,13 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 		if err != nil {
 			return manifest, fmt.Errorf("kratos: listing identities: %w", err)
 		}
+
+		identities, dropped, err := exportrecord.Apply(ctx, records, identities, func(i identity) string { return i.ID })
+		if err != nil {
+			return manifest, err
+		}
+		manifest.SkippedRecords = append(manifest.SkippedRecords, dropped...)
+		bar.Add(len(dropped))
 
 		for _, id := range identities {
 			bar.Add(1)
