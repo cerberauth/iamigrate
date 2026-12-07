@@ -5,6 +5,7 @@ package cmd
 import (
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/amqp"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/email"
+	_ "github.com/cerberauth/iamigrate/pkg/hooks/eventbridge"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/kafka"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/nats"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/slack"

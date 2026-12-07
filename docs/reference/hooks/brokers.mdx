@@ -127,3 +127,32 @@ handlers:
 
 - **FIFO topics** (an ARN ending in `.fifo`): the deduplication ID is the event ID, so SNS drops a redelivered event within its five-minute window, and the group ID is the job ID, so a job's events are delivered in order. A standalone command, which has no job, uses the group `iamigrate`.
 - Subscribers that want the body as it is (an SQS queue, say) enable raw message delivery on the subscription; otherwise SNS wraps it in its own JSON envelope.
+
+## Amazon EventBridge
+
+```yaml
+handlers:
+  bus:
+    eventbridge:
+      event_bus: iamigrate                    # the bus's name or ARN; the default bus when unset
+      region: eu-west-1                       # from an ARN when event_bus is one, else from $AWS_REGION
+      endpoint_url: http://localhost:4566     # to reach an emulator
+      retries: 3                              # for an entry PutEvents reports failed (default 3, 0 for none)
+      format: cloudevents                     # structured; binary mode isn't available
+      max_message_bytes: 240000               # larger batches are split (default 240000, under the 256 KB entry limit)
+      timeout: 60s                            # per message (default 60s)
+```
+
+- **Rules match on three things**: `source` is `iamigrate`, `detail-type` is the hook (`import.user.result`, `job.done`, ...), and `detail` is the [envelope](../#webhook-requests) (or the CloudEvent), so a rule can select on its fields too:
+
+  ```json
+  {
+    "source": ["iamigrate"],
+    "detail-type": ["job.failed"],
+    "detail": {"job_id": ["12d52003b49afbca"]}
+  }
+  ```
+
+- **Credentials** are the AWS SDK's default chain (the environment, the shared files, a role), never `hooks.yaml`.
+- **`PutEvents` answers per entry**: a call that succeeds can still report an entry failed. A throttled or internally failed entry is sent again, up to `retries`, with a growing wait; an entry that can't succeed (malformed, or too large) is an error at once.
+- EventBridge doesn't deduplicate, and gives each event an ID of its own: a consumer deduplicates on the envelope's `event_id` (the CloudEvent's `id`) in `detail`.
