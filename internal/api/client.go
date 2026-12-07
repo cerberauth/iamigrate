@@ -72,6 +72,15 @@ func (c *Client) Retry(ctx context.Context, id string, from jobs.State) (*jobs.J
 	return &j, nil
 }
 
+// Deliver has the server redeliver the durable hook calls a job has waiting.
+func (c *Client) Deliver(ctx context.Context, id string) (*DeliverResponse, error) {
+	var r DeliverResponse
+	if err := c.do(ctx, http.MethodPost, "/jobs/"+url.PathEscape(id)+"/deliver", nil, &r); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
 // Wait polls the job every interval until it reaches a terminal state,
 // calling onPoll, if set, with each record it reads.
 func (c *Client) Wait(ctx context.Context, id string, interval time.Duration, onPoll func(*jobs.Job)) (*jobs.Job, error) {

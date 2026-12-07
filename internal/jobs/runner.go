@@ -151,14 +151,20 @@ func (r *Runner) run(ctx context.Context, id string) (*Job, error) {
 			r.notify(j)
 		}
 	}()
+
+	// One checkpoints for the whole run: it is also where the hooks of the
+	// run record their results, and keep their durable calls, under its
+	// lock.
+	cp := &checkpoints{job: j, store: r.Store, now: r.now}
+	d := r.Hooks.ForJob(j.ID, cp.recordHook).WithOutbox(cp)
+	// Calls an earlier run left waiting go first, so a handler gets its
+	// events in order, and a finished job is redelivered to too.
+	if _, err := d.Deliver(ctx); err != nil {
+		return j, err
+	}
 	if j.State.Terminal() {
 		return j, nil
 	}
-
-	// One checkpoints for the whole run: it is also where the hooks of the
-	// run record their results, under its lock.
-	cp := &checkpoints{job: j, store: r.Store, now: r.now}
-	d := r.Hooks.ForJob(j.ID, cp.recordHook)
 	// stop ends the run on err, from a step or a hook: an interruption
 	// leaves the job to be resumed, anything else fails it.
 	stop := func(err error) (*Job, error) {
@@ -205,6 +211,24 @@ func (r *Runner) run(ctx context.Context, id string) (*Job, error) {
 		}
 	}
 	return j, r.finish(ctx, d, j)
+}
+
+// Deliver redelivers the durable hook calls job id has waiting, which a
+// handler that was down refused, under the hooks this runner has. It
+// returns how many were accepted and how many are still waiting. Only one
+// Run or Deliver drives a job at a time: another gets ErrLocked.
+func (r *Runner) Deliver(ctx context.Context, id string) (hooks.DeliveryReport, error) {
+	lease, err := r.Store.Lock(id)
+	if err != nil {
+		return hooks.DeliveryReport{}, err
+	}
+	defer lease.Release()
+	j, err := r.Store.Load(id)
+	if err != nil {
+		return hooks.DeliveryReport{}, err
+	}
+	cp := &checkpoints{job: j, store: leasedStore{Store: r.Store, lease: lease}, now: r.now}
+	return r.Hooks.ForJob(j.ID, cp.recordHook).WithOutbox(cp).Deliver(ctx)
 }
 
 // noteHooksFile records on j the hooks file this run has, and a Changed
@@ -307,6 +331,7 @@ func (r *Runner) Retry(id string, from State) (*Job, error) {
 			j.Diff = nil
 		}
 		j.Hooks = hooksBefore(j.Hooks, from)
+		j.Outbox = outboxBefore(j.Outbox, from)
 	}
 	j.State, j.FailedIn, j.Error = from, "", ""
 	j.UpdatedAt = r.now()
@@ -324,6 +349,18 @@ func hooksBefore(rs []hooks.Result, from State) []hooks.Result {
 	for _, r := range rs {
 		if i := State(r.State).index(); i >= 0 && i < from.index() {
 			kept = append(kept, r)
+		}
+	}
+	return kept
+}
+
+// outboxBefore keeps the calls waiting from states before from: the states a
+// retry goes back over fire their events again, with the same IDs.
+func outboxBefore(ps []hooks.Pending, from State) []hooks.Pending {
+	var kept []hooks.Pending
+	for _, p := range ps {
+		if i := State(p.State).index(); i >= 0 && i < from.index() {
+			kept = append(kept, p)
 		}
 	}
 	return kept
@@ -402,6 +439,51 @@ func (c *checkpoints) recordHook(res hooks.Result) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.job.Hooks = append(c.job.Hooks, res)
+}
+
+// Pending, Add, Delivered and Failed make checkpoints the hooks.Outbox of a
+// running job: its durable calls are kept on the job and saved with it.
+func (c *checkpoints) Pending() []hooks.Pending {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]hooks.Pending(nil), c.job.Outbox...)
+}
+
+func (c *checkpoints) Add(p hooks.Pending) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, q := range c.job.Outbox {
+		if q.Key() == p.Key() {
+			return nil
+		}
+	}
+	c.job.Outbox = append(c.job.Outbox, p)
+	return c.save()
+}
+
+func (c *checkpoints) Delivered(p hooks.Pending) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, q := range c.job.Outbox {
+		if q.Key() == p.Key() {
+			c.job.Outbox = append(c.job.Outbox[:i:i], c.job.Outbox[i+1:]...)
+			return c.save()
+		}
+	}
+	return nil
+}
+
+func (c *checkpoints) Failed(p hooks.Pending, err error) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, q := range c.job.Outbox {
+		if q.Key() == p.Key() {
+			c.job.Outbox[i].Attempts++
+			c.job.Outbox[i].LastError = err.Error()
+			return c.save()
+		}
+	}
+	return nil
 }
 
 // save persists the job. The caller holds c.mu.

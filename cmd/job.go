@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -79,7 +80,7 @@ func newJobCmd() *cobra.Command {
 		}
 		return nil
 	}
-	cmd.AddCommand(newJobCreateCmd(&f), newJobRunCmd(&f), newJobRetryCmd(&f), newJobStatusCmd(&f), newJobReportCmd(&f))
+	cmd.AddCommand(newJobCreateCmd(&f), newJobRunCmd(&f), newJobRetryCmd(&f), newJobDeliverCmd(&f), newJobStatusCmd(&f), newJobReportCmd(&f))
 	return cmd
 }
 
@@ -327,6 +328,46 @@ func newJobRetryCmd(f *jobFlags) *cobra.Command {
 
 // loadJob reads a job from the server --api-url names, or from the jobs
 // directory.
+func newJobDeliverCmd(f *jobFlags) *cobra.Command {
+	return &cobra.Command{
+		Use:   "deliver <id>",
+		Short: "Redeliver the durable hook calls a job has waiting",
+		Long: "Redeliver the calls of a notify event configured with `delivery: durable` that their handler " +
+			"hasn't accepted yet, with the event IDs they had, in the order they were queued. A job keeps them " +
+			"whatever state it ends in, and `job run` redelivers them too. It fails while some are still " +
+			"waiting, so it can be retried until its handler is back. With --api-url the server delivers, " +
+			"with the hooks it was started with.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var delivered, pending int
+			if c := f.client(); c != nil {
+				rep, err := c.Deliver(cmd.Context(), args[0])
+				if err != nil {
+					return err
+				}
+				delivered, pending = rep.Delivered, rep.Pending
+			} else {
+				r, err := f.runner()
+				if err != nil {
+					return err
+				}
+				ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+				defer stop()
+				rep, err := r.Deliver(ctx, args[0])
+				if err != nil {
+					return err
+				}
+				delivered, pending = rep.Delivered, rep.Pending
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "job %s: %d delivered, %d still waiting\n", args[0], delivered, pending)
+			if pending > 0 {
+				return fmt.Errorf("%d call(s) of job %s are still waiting for their handler", pending, args[0])
+			}
+			return nil
+		},
+	}
+}
+
 func (f *jobFlags) loadJob(ctx context.Context, id string) (*jobs.Job, error) {
 	if c := f.client(); c != nil {
 		return c.Get(ctx, id)
@@ -451,6 +492,18 @@ func printJob(w io.Writer, j *jobs.Job) {
 	if j.Diff != nil {
 		fmt.Fprintf(w, "  verify: %d found of %d, %d missing, %d with drift\n",
 			j.Diff.TargetCount, j.Diff.SourceCount, len(j.Diff.MissingInTarget), len(j.Diff.AttributeDrift))
+	}
+	if u := j.Undelivered(); len(u) > 0 {
+		hooksNames := make([]string, 0, len(u))
+		for h := range u {
+			hooksNames = append(hooksNames, h)
+		}
+		sort.Strings(hooksNames)
+		parts := make([]string, len(hooksNames))
+		for i, h := range hooksNames {
+			parts[i] = fmt.Sprintf("%d %s", u[h], h)
+		}
+		fmt.Fprintf(w, "  undelivered: %s (`iamigrate job deliver %s` redelivers them)\n", strings.Join(parts, ", "), j.ID)
 	}
 	if len(j.Hooks) > 0 {
 		fmt.Fprintf(w, "  hooks: %d vetoed, failed, ignored or changed\n", len(j.Hooks))

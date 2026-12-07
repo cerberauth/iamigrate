@@ -26,6 +26,7 @@ iamigrate serve --listen 127.0.0.1:8080 --store ./jobs/
 | `POST /jobs` | Queue a job and start running it in the background. Answers `202` with the job record and its `Location` |
 | `GET /jobs/{id}` | The job record: state, params, and the result of each finished step |
 | `GET /jobs/{id}/report` | What the finished steps found: `manifest`, `problems`, `warnings`, `import`, `verify`, and the hook calls that vetoed, failed or were ignored (`hooks`). Answers `409` while the job is still running |
+| `POST /jobs/{id}/deliver` | Redeliver the job's waiting [durable](../../hooks/#durable-delivery) hook calls, as `job deliver` does. Answers `200` with `{"delivered": n, "pending": n}`, `409` while a run holds the job |
 | `POST /jobs/{id}/retry` | Put a failed job back in a state and run it again, as `job retry` does. The optional body `{"from": "exporting"}` goes back to an earlier state. Answers `202` with the job record, `409` for a job that hasn't failed, `400` for a state it can't go back to |
 
 `POST /jobs` takes the same params as `job create`, under `params`:

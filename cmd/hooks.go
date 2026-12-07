@@ -73,6 +73,9 @@ func addHooksFlag(cmd *cobra.Command) {
 		if err != nil || d == nil {
 			return err
 		}
+		if err := d.CheckStandalone(); err != nil {
+			return err
+		}
 		c.SetContext(hooks.WithDispatcher(c.Context(), d))
 		return nil
 	}
