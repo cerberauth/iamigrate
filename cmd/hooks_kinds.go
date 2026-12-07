@@ -4,4 +4,5 @@ package cmd
 // package is imported.
 import (
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/slack"
+	_ "github.com/cerberauth/iamigrate/pkg/hooks/teams"
 )
