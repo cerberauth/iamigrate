@@ -144,11 +144,29 @@ What an import does with a user the target already has:
 | --- | --- |
 | `fail` (the default) | The user is reported as failed, as without the section |
 | `skip` | The user is reported under the report's `skipped` instead of `failed`, and still verified |
-| `upsert` | The user is updated, as with `--upsert`. Only Auth0, Firebase and Cognito can; `validate` rejects it for Kratos and Keycloak |
+| `upsert` | The user is **replaced**: the target's user is updated to match the incoming one, as with `--upsert`. Auth0, Firebase, Cognito, Kratos and Keycloak can; `validate` rejects it for a target that can't |
+| `merge` | The user is **merged**: the target's user is updated with what the incoming one brings, and keeps the rest. Kratos and Keycloak can; `validate` rejects it for the others |
+
+Both are reported under the report's `upserted` or `merged` (and `succeeded`), and in [`import.user.result`](../hooks/events/#importuserresult-notify) as the outcome `upserted` or `merged`. To decide per user instead of for all of them, use the [`import.conflict`](../hooks/strategies/#importconflict) strategy.
+
+### What `upsert` and `merge` do
+
+| | `upsert` (replace) | `merge` |
+| --- | --- | --- |
+| Profile fields (names, state, `enabled`, `blocked`) | The incoming user's | The incoming user's where it sets one, else the target's |
+| Traits, metadata and attributes | The incoming user's: what it lacks is gone | Laid over the target's: a key the incoming user sets wins (objects are merged key by key, a list or a scalar replaces), a key it doesn't mention is kept |
+| Password and MFA | The incoming user's, when it has one | The target's are kept. The incoming ones are only used to fill in a credential the target lacks entirely |
+| Verification status of the email or phone | Not changed on Kratos (its update ignores it) | Not changed on Kratos |
+
+The details per target:
+
+- **Kratos**: the identity is found by the incoming user's email, username or phone (an identifier trait that points at two different identities is an error), then updated with `PUT /admin/identities/{id}`. Replacing sets its traits, state and metadata, and its password hash when the incoming user has one; an identity updated without credentials keeps its own. Merging deep-merges traits and metadata. Only `password` credentials are updated, as Kratos' update takes no others on v1.3.
+- **Keycloak**: the user is found by username, then email. Replacing goes through `partialImport` with `OVERWRITE`, which keeps the user's ID but replaces everything else, credentials included (a plain update leaves credentials alone, so it can't set a hash). Merging updates the profile and attributes with a plain update and leaves the credentials; only a user with no credentials at all gets the incoming ones, through an overwrite of the merged user.
+- **Auth0, Firebase, Cognito**: `upsert` only, as before; `merge` isn't available.
 
 ## `strategies`
 
-The strategies handed to handlers, by name, and the built-in alternatives of `verify.lookup` and `identity.primary` (`email_first`, `username_first`, `phone_first`). See [Strategies](../hooks/strategies/) for each: `export.record`, `id.source`, `hash.detect`, `export.user`, `validate.user`, `validate.dedup_key`, `import.user`, `identity.primary`, `hash.translate`, `mfa.translate`, `metadata.place`, `import.payload`, `org.resolve`, `role.resolve`, `verify.lookup`, `verify.compare`.
+The strategies handed to handlers, by name, and the built-in alternatives of `verify.lookup` and `identity.primary` (`email_first`, `username_first`, `phone_first`). See [Strategies](../hooks/strategies/) for each: `export.record`, `id.source`, `hash.detect`, `export.user`, `validate.user`, `validate.dedup_key`, `import.user`, `identity.primary`, `hash.translate`, `mfa.translate`, `metadata.place`, `import.payload`, `org.resolve`, `role.resolve`, `verify.lookup`, `verify.compare`, `import.conflict`.
 
 ```yaml
 strategies:

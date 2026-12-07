@@ -31,7 +31,13 @@ func (BaseExportOptions) isExportOptions() {}
 // ImportOptions configures a TargetConnector.Import call.
 type ImportOptions struct {
 	ConnectionID string
-	Upsert       bool
+	// Upsert updates a user the target already has to match the incoming
+	// one, for a target with Capabilities().SupportsUpsert.
+	Upsert bool
+	// Merge updates a user the target already has with what the incoming one
+	// brings, keeping the rest, for a target with Capabilities().SupportsMerge.
+	// Merge wins over Upsert.
+	Merge bool
 	// Organizations and Roles are populated by the caller (cmd/iamigrate)
 	// when organizations.cmf.jsonl / roles.cmf.jsonl sit alongside the
 	// users file, so a target that supports them (Capabilities().
@@ -59,6 +65,9 @@ type Capabilities struct {
 	// SupportsUpsert is whether the target can update a user it already
 	// has (ImportOptions.Upsert).
 	SupportsUpsert bool
+	// SupportsMerge is whether the target can merge an incoming user into one
+	// it already has (ImportOptions.Merge): it must also be an ExistingFinder.
+	SupportsMerge bool
 	// PrimaryIdentifiers are the kinds of identifier the target can make a
 	// user's primary one (the mapping's identity.primary strategy): the
 	// ones it carries as a login. Empty, the target has no such choice.
@@ -138,6 +147,11 @@ type ImportReport struct {
 	// one the target generated otherwise. Later phases (orgs/roles, verify)
 	// address users by it.
 	TargetIDs map[string]string `json:"target_ids,omitempty"`
+	// Upserted and Merged are the users that already existed in the target and
+	// were updated: replaced by the incoming user (upsert), or merged with it.
+	// They are also in Succeeded.
+	Upserted []string `json:"upserted,omitempty"`
+	Merged   []string `json:"merged,omitempty"`
 	// Skipped are the users not imported on purpose: by an import.user
 	// hook, or as already existing when the mapping's conflict says skip.
 	Skipped []ImportError `json:"skipped,omitempty"`
@@ -197,6 +211,20 @@ type TargetFieldChecker interface {
 // report them as skipped rather than failed.
 type ConflictDetector interface {
 	IsConflict(e ImportError) bool
+}
+
+// ExistingUser is what a target already has for a user an import found in
+// conflict: its ID, and the record without its credentials.
+type ExistingUser struct {
+	ID     string         `json:"id"`
+	Record map[string]any `json:"record"`
+}
+
+// ExistingFinder is a TargetConnector that can show the user it already has
+// for one an import found in conflict, so an import.conflict handler can
+// decide what to do with it. found is false when the target has none for u.
+type ExistingFinder interface {
+	Existing(ctx context.Context, u cmf.User) (existing ExistingUser, found bool, err error)
 }
 
 // DeleteRequest is one user rollback asks a target to delete: a CMF user,

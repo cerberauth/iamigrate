@@ -142,7 +142,7 @@ The server starts a job as soon as it is created, so `job run` only waits for it
 | `--users` | CMF users file, written by the export and read by the other steps; gzipped if it ends in `.gz` (required) |
 | `--source` | Source connector: `flatfile`, `sql`, `kratos`, `keycloak`, `firebase`, `auth0` or `azure-ad-b2c`. Without it there's no export and `--users` must already exist |
 | `--mapping` | `mapping.yaml` path |
-| `--upsert` | Allow re-running the import against existing users |
+| `--upsert` | Allow re-running the import against existing users: update them (replace) instead of failing them. For finer control see the mapping's [`conflict`](../../mapping/#conflict) (`merge`) and the [`import.conflict`](../../hooks/strategies/#importconflict) strategy |
 | `--connection-id`, `--connection` | Auth0 database connection, by ID or name (default: the tenant's only one). Mutually exclusive |
 | `--connection-config` | Auth0 connection JSON, to tighten `validate`'s username rules |
 | `--in`, `--format`, `--source-mapping` | Input of a `flatfile` (`--in`, `--format csv\|json`, `--source-mapping`) or `keycloak` (`--in`) source, as for [`export`](../export/) |

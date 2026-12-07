@@ -139,6 +139,16 @@ func Check(m mapping.Mapping, target connector.TargetConnector) error {
 	if c := m.Conflict; c != nil && c.OnDuplicate == mapping.OnDuplicateUpsert && !target.Capabilities().SupportsUpsert {
 		return fmt.Errorf("mapping: conflict: %s can't update an existing user: on_duplicate can't be upsert", target.Name())
 	}
+	if c := m.Conflict; c != nil && c.OnDuplicate == mapping.OnDuplicateMerge && !target.Capabilities().SupportsMerge {
+		return fmt.Errorf("mapping: conflict: %s can't merge into an existing user: on_duplicate can't be merge", target.Name())
+	}
+	if strategyConfigured(m, strategy.ImportConflict) {
+		_, detects := target.(connector.ConflictDetector)
+		_, finds := target.(connector.ExistingFinder)
+		if !detects || !finds {
+			return fmt.Errorf("mapping: strategies: %s: %s can't show the user it already has", strategy.ImportConflict, target.Name())
+		}
+	}
 	if len(m.TargetFields) == 0 && len(m.Metadata) == 0 && !strategyConfigured(m, strategy.MetadataPlace) {
 		return nil
 	}

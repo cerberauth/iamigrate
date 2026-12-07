@@ -9,7 +9,7 @@ Streams a CMF file and creates one identity per user via `POST /admin/identities
 
 Kratos generates each identity's ID, so a CMF `target_ids` can't choose it (`validate` rejects one). The report's `target_ids` maps each imported user's `source_id` to the identity ID Kratos gave it, for `diff --report` and your own records.
 
-With a `--mapping`, the import applies its `target_fields`, `metadata` routes, `conflict` and import [strategies](../../hooks/strategies/). Users skipped on purpose, by an `import.user` hook or `conflict: {on_duplicate: skip}`, are listed under the report's `skipped` rather than `failed`.
+With a `--mapping`, the import applies its `target_fields`, `metadata` routes, `conflict` and import [strategies](../../hooks/strategies/). Users skipped on purpose, by an `import.user` hook or `conflict: {on_duplicate: skip}`, are listed under the report's `skipped` rather than `failed`. An identity that already exists fails, unless `--upsert` or the mapping's `conflict: {on_duplicate: upsert}` replaces it, `merge` merges into it, or an [`import.conflict`](../../hooks/strategies/#importconflict) handler decides for each; the ones updated are listed under `upserted` or `merged`.
 
 For a step-by-step walkthrough, including identity schema requirements and verifying logins, see [Import users into Ory Kratos](../../../guides/import/kratos/).
 
@@ -28,6 +28,7 @@ iamigrate import kratos --in users.cmf.jsonl.gz --schema-id default
 | `--in` | CMF `users.cmf.jsonl.gz` or uncompressed `users.cmf.jsonl` path; gzip is detected automatically (required) |
 | `--schema-id` | Kratos identity schema ID to create identities against (default `default`) |
 | `--admin-url` | Kratos Admin API base URL (or `$KRATOS_ADMIN_URL`) |
+| `--upsert` | Replace identities that already exist with the incoming ones instead of failing them (see [`conflict`](../../mapping/#conflict) for what that and `merge` do) |
 | `--report` | `import-report.json` output path (default: alongside `--in`) |
 | `--mapping` | `mapping.yaml` path: its `target_fields`, `metadata`, `conflict`, `transforms` and import strategies (optional; see [`mapping.yaml`](../../mapping/)) |
 | `--hooks` | `hooks.yaml` path: the [hooks](../../hooks/) this command fires (optional) |

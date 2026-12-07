@@ -96,6 +96,8 @@ After the import, every user's outcome, in batches of the handler's `batch_size`
 ]}
 ```
 
+`outcome` is `succeeded` or `failed`; a user that already existed and was updated, as [`conflict.on_duplicate`](../../mapping/#conflict) or the [`import.conflict`](../strategies/#importconflict) strategy says, is `upserted` (replaced) or `merged`.
+
 `target_id` is the ID the target gave the user. `follow_ups` lists what the user needs after the import: `password_reset`, `reenrollment` (MFA), `recovery_code_regen`. Users skipped on purpose, by the [`import.user`](../strategies/) strategy or the mapping's [`conflict`](../../mapping/) section, are not included.
 
 ### `import.after` (notify)

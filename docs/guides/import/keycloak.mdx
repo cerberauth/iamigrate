@@ -172,7 +172,7 @@ Users are created one request at a time, so large imports take a while. The repo
   The command exits with status `0` even when users fail. Always check the report, for example with `jq '.failed | length' fixtures/import-report.json`, especially in scripts.
 </Aside>
 
-The import can't be re-run over the same users: Keycloak rejects a user whose username or email already exists with `409 Conflict`, reported as `USER_EXISTS`. To retry, delete the users first, or re-import only the users listed in `failed`.
+By default the import can't be re-run over the same users: Keycloak rejects a user whose username or email already exists with `409 Conflict`, reported as `USER_EXISTS`. To retry, either re-run with `--upsert`, which replaces the users that already exist with the incoming ones (keeping their IDs), or use `conflict: {on_duplicate: merge}` in a [mapping](../../../reference/mapping/#conflict), which updates their profile and attributes and keeps their credentials; or delete the users first, or re-import only the users listed in `failed`. The users updated are listed under `upserted` or `merged` in the report.
 
 ## 7. Handle users that need follow-up
 
@@ -266,7 +266,7 @@ Once the rehearsal passes, repeat steps 3–8 with your real data:
 | `TRANSLATION_ERROR` … `not one of Keycloak's built-in hash providers` | The hash algorithm isn't `pbkdf2` or `argon2` | Reset those users' passwords (see [Step 7](#7-handle-users-that-need-follow-up)) |
 | `TRANSLATION_ERROR` … `argon2 version v=... is not supported` | The argon2 hash uses a version other than 1.0/1.3 | Reset those users' passwords; Keycloak's Argon2 provider only verifies those two versions |
 | `TRANSLATION_ERROR` … `pbkdf2 requires a salt` / `params.iterations` | The pbkdf2 hash is missing its salt or iteration count in the CMF record | Fix the export so pbkdf2 hashes carry a salt and `params.iterations` |
-| `USER_EXISTS` | A user with this username or email already exists, often from an earlier run | Delete the existing users, or leave those users out |
+| `USER_EXISTS` | A user with this username or email already exists, often from an earlier run | Re-run with `--upsert`, or use `merge`, to update them; or delete the existing users, or leave those users out |
 | `REQUEST_ERROR` mentioning a required attribute or `VERIFY_PROFILE` | The user profile is missing a field the realm requires, or the Verify Profile action is on | Adjust the realm's user profile config, or disable Verify Profile (see [Step 1](#create-the-realm)) |
 | `--url (or $KEYCLOAK_URL) is required` / `--realm (or $KEYCLOAK_REALM) is required` | Missing connection info | Set `$KEYCLOAK_URL`/`$KEYCLOAK_REALM`, or pass `--url`/`--realm` |
 | Sign-in fails with the right password | The client used for login doesn't have direct access grants enabled | Enable `directAccessGrantsEnabled` on the client (see [Prove that passwords work](#prove-that-passwords-work)) |

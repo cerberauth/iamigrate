@@ -469,6 +469,12 @@ func printJob(w io.Writer, j *jobs.Job) {
 		}
 		fmt.Fprintf(w, "  imported: %d succeeded, %d already exist, %d failed\n",
 			len(j.Report.Succeeded), duplicated, len(j.Report.Failed)-duplicated)
+		if n := len(j.Report.Upserted); n > 0 {
+			fmt.Fprintf(w, "  updated: %d replaced (already existed)\n", n)
+		}
+		if n := len(j.Report.Merged); n > 0 {
+			fmt.Fprintf(w, "  updated: %d merged (already existed)\n", n)
+		}
 		if n := len(j.Report.Skipped); n > 0 {
 			fmt.Fprintf(w, "  skipped: %d (see the report)\n", n)
 		}

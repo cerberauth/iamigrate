@@ -126,6 +126,16 @@ The import-side strategies run on a batch of users before the target connector b
 - Item: the user.
 - Result: `{}` to import it, `{"action": "drop", "reason": "..."}` to skip it, or `{"action": "replace", "user": {...}}` as for `export.user`. Skipped users are listed under the report's `skipped` with code `SKIPPED`, and verify doesn't look for them.
 
+### `import.conflict`
+
+What to do with each user the target already has, when `conflict.on_duplicate` isn't `upsert` or `merge` (those settle every conflict without asking). Asked after the import, about the users it reported as already existing (`fail` or `skip`), in batches. Kratos and Keycloak only: a target needs to show the user it has, and to merge.
+
+- Key: the user's `source_id`.
+- Item: `{"user": <user view>, "existing": {...}, "target_id": "<id>"}`: the user as it would have been imported (without credentials, see [What a handler sees of a user](#what-a-handler-sees-of-a-user)), what the target has for it without credentials (`existing`, `null` if it couldn't be found again), and that user's ID in the target. `existing` has the target's own field names: a Kratos identity's `traits`, `state` and `metadata_*`, a Keycloak user's `firstName`, `attributes`, ...
+- Result: `{"action": "skip" | "upsert" | "merge" | "fail", "reason": "..."}`. `skip` moves the user from `failed` to `skipped`, with the reason as its message; `fail` (or `{}`) leaves it failed; `upsert` and `merge` import it again as [`conflict.on_duplicate`](../../mapping/#conflict) says, listing it under `upserted` or `merged` and in `succeeded`. An action the target can't do (`merge` for Auth0) is an error, as is any other.
+
+The users to upsert or merge go through the target's import a second time, in two passes, so every strategy of the mapping that applies to an import (`import.user`, `identity.primary`, `hash.translate`, `import.payload`, ...) is asked again about them. A handler is asked again whenever the import runs again, a resumed job's included (an Auth0 target never is): it must answer the same for the same user and `existing` record, as for the other import-side strategies (see [Determinism and resuming](../#determinism-and-resuming)). When `conflict.on_duplicate: skip` is also set, the handler decides: what it leaves failed stays failed.
+
 ### `identity.primary`
 
 Which of a user's identifiers is their primary one: the kind (email, username or phone), and which contact when they have several emails or phones. Every connector reads the decision the same way, but what it changes depends on the target:

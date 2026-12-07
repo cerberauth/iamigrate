@@ -69,11 +69,14 @@ const (
 	OnDuplicateFail   = "fail"
 	OnDuplicateSkip   = "skip"
 	OnDuplicateUpsert = "upsert"
+	OnDuplicateMerge  = "merge"
 )
 
 // Conflict decides what an import does with a user the target already has:
-// fail it (the default), skip it (reported as skipped, not failed), or
-// upsert it, for a target that can.
+// fail it (the default), skip it (reported as skipped, not failed), upsert it
+// (replace what the target has with the incoming user), or merge it (update
+// what the target has with what the incoming user brings), for a target
+// that can.
 type Conflict struct {
 	OnDuplicate string `yaml:"on_duplicate"`
 }
