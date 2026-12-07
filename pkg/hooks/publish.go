@@ -84,7 +84,12 @@ type Message struct {
 	// JobID is empty for a standalone command.
 	JobID       string
 	ContentType string
-	Body        []byte
+	// Outcome is how the message's subject went, for the brokers whose
+	// subscriptions filter on message attributes: done or failed for the
+	// job events, succeeded, failed or mixed for a batch of users' results.
+	// "" for an event with none.
+	Outcome string
+	Body    []byte
 	// Attributes carry the message's metadata for the transport's headers
 	// or attributes. For FormatIamigrate they are hook, event_id and
 	// job_id (when there is one). For CloudEvents in binary mode they are
@@ -237,7 +242,7 @@ func PartID(eventID string, i int) string {
 
 // message encodes one envelope as the configured format says.
 func (p *Publisher) message(env Envelope) (Message, error) {
-	m := Message{ID: env.EventID, Hook: env.Hook, JobID: env.JobID}
+	m := Message{ID: env.EventID, Hook: env.Hook, JobID: env.JobID, Outcome: outcomeOf(env)}
 	if p.cfg.Format != FormatCloudEvents {
 		body, err := json.Marshal(env)
 		if err != nil {
@@ -271,6 +276,34 @@ func (p *Publisher) message(env Envelope) (Message, error) {
 	}
 	m.ContentType, m.Body = "application/cloudevents+json", body
 	return m, nil
+}
+
+// outcomeOf is the Outcome of env's message.
+func outcomeOf(env Envelope) string {
+	switch env.Hook {
+	case JobDone:
+		return "done"
+	case JobFailed:
+		return "failed"
+	}
+	items, _, ok := itemsOf(env.Data)
+	if !ok || len(items) == 0 {
+		return ""
+	}
+	outcome := ""
+	for _, it := range items {
+		fields, _ := it.(map[string]any)
+		o, _ := fields["outcome"].(string)
+		switch {
+		case o == "":
+			return ""
+		case outcome == "":
+			outcome = o
+		case outcome != o:
+			return "mixed"
+		}
+	}
+	return outcome
 }
 
 // cloudEventAttributes are the context attributes of env's CloudEvent: the

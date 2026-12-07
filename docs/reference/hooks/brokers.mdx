@@ -103,3 +103,27 @@ handlers:
 - **FIFO queues** (a `.fifo` queue URL): `MessageDeduplicationId` is the event ID, so SQS drops a redelivered event within its five-minute deduplication window, and `MessageGroupId` is the job ID, so a job's events are delivered in order. A standalone command, which has no job, uses the group `iamigrate`. Enable content-based deduplication on the queue or not: the ID is always sent.
 - **Standard queues** deliver at least once and out of order, and have no deduplication: a consumer deduplicates on the `event_id` attribute.
 - The message body is the envelope (or CloudEvent) JSON, which must fit the queue's maximum message size together with its attributes: larger batches are split, so keep `max_message_bytes` under the queue's `MaximumMessageSize`.
+
+## Amazon SNS
+
+```yaml
+handlers:
+  bus:
+    sns:
+      topic_arn: arn:aws:sns:eu-west-1:123456789012:iamigrate   # required
+      region: eu-west-1                       # from the ARN when unset
+      endpoint_url: http://localhost:4566     # to reach an emulator
+      format: cloudevents                     # structured; binary mode isn't available
+      max_message_bytes: 250000               # larger batches are split (default 250000, under SNS's 256 KiB)
+      timeout: 30s                            # per message (default 30s)
+```
+
+- **Credentials** are the AWS SDK's default chain (the environment, the shared files, a role), never `hooks.yaml`.
+- **Message attributes** let subscriptions filter without opening the body: `hook`, `event_id`, `job_id`, and `outcome`, which is `done` or `failed` for `job.done` and `job.failed`, and for a batch of `import.user.result` `succeeded`, `failed`, or `mixed` when it holds both. Combine it with a [`filter`](../#filter) on the reference to publish only the failed users, or with a subscription's filter policy to send them somewhere else:
+
+  ```json
+  {"hook": ["import.user.result"], "outcome": ["failed"]}
+  ```
+
+- **FIFO topics** (an ARN ending in `.fifo`): the deduplication ID is the event ID, so SNS drops a redelivered event within its five-minute window, and the group ID is the job ID, so a job's events are delivered in order. A standalone command, which has no job, uses the group `iamigrate`.
+- Subscribers that want the body as it is (an SQS queue, say) enable raw message delivery on the subscription; otherwise SNS wraps it in its own JSON envelope.
