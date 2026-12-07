@@ -1,0 +1,30 @@
+# Spins up the Azure Service Bus emulator (and the SQL Server it keeps its state in)
+# for the gated test in pkg/hooks/servicebus/live_test.go. The emulator's licence
+# terms apply: ACCEPT_EULA=Y accepts them. Queues, a session queue and a topic with a
+# filtered subscription are declared in Config.json.
+#
+# Usage:
+#   docker compose -f .docker/servicebus/docker-compose.yml up -d
+#   (wait for "Emulator Service is Successfully Up!" in `docker compose logs emulator`)
+#   SERVICEBUS_CONNECTION_STRING='Endpoint=sb://127.0.0.1;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;' \
+#     go test ./pkg/hooks/servicebus/... -run TestLive
+#   docker compose -f .docker/servicebus/docker-compose.yml down -v
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=Iamigrate-Test-Pw1
+  emulator:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    depends_on:
+      - sql
+    ports:
+      - "5672:5672"
+      - "5300:5300"
+    volumes:
+      - ./Config.json:/ServiceBus_Emulator/ConfigFiles/Config.json
+    environment:
+      - ACCEPT_EULA=Y
+      - SQL_SERVER=sql
+      - MSSQL_SA_PASSWORD=Iamigrate-Test-Pw1
