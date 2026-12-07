@@ -199,3 +199,23 @@ handlers:
   ```sql
   hook = 'import.user.result' AND outcome = 'failed'
   ```
+
+## Azure Event Grid
+
+```yaml
+handlers:
+  bus:
+    eventgrid:
+      endpoint: https://acme.westeurope-1.eventgrid.azure.net/api/events   # required, https
+      # a namespace topic instead of a custom topic: the namespace's endpoint and the topic's name
+      # endpoint: https://acme.westeurope-1.eventgrid.azure.net
+      # topic: iamigrate
+      # access_key_env: EVENTGRID_ACCESS_KEY   # or access_key_file; DefaultAzureCredential when neither is set
+      max_message_bytes: 800000                # larger batches are split (default 800000, under the 1 MB limit)
+      timeout: 30s                             # per event (default 30s)
+```
+
+- **CloudEvents only.** Event Grid takes the CloudEvents schema natively, so every message is a structured CloudEvent (`format` can be left out, or be `cloudevents`; `iamigrate` and binary mode are rejected). The topic has to be configured for the CloudEvents v1.0 input schema.
+- **Custom topics and namespace topics**: with only `endpoint`, events are published to a custom topic (a batch of one event to `/api/events`). With `topic`, to that topic of the namespace at `endpoint`.
+- **Authentication**: `DefaultAzureCredential` (the environment, a managed identity, the Azure CLI, ...), which needs the *EventGrid Data Sender* role; or the topic's access key, a credential that comes from the environment or a file, never from `hooks.yaml`, and never in an error. The connection is made at the first message.
+- **The event's `id` is the event ID**, `type` is `io.cerberauth.iamigrate.<hook>` and `source` the job, so subscriptions can filter on them. Event Grid doesn't deduplicate: a subscriber deduplicates on `id`.
