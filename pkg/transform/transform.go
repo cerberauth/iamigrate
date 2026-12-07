@@ -101,7 +101,7 @@ func New(m mapping.Mapping, hook string, d *hooks.Dispatcher) (*Registry, error)
 			return nil, fmt.Errorf("mapping: transforms: %q is not a valid name", name)
 		}
 		ref := hooks.Ref{Handler: t.Handler, OnFailure: hooks.OnFailure(t.OnFailure)}
-		if err := d.Config().CheckRef(ref); err != nil {
+		if err := d.Config().CheckStrategyRef(hook, ref); err != nil {
 			return nil, fmt.Errorf("mapping: transforms: %s: %w", name, err)
 		}
 		r.custom[name] = d.Batcher(hook, ref)

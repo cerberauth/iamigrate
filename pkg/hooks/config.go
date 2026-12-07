@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -123,10 +122,14 @@ type Config struct {
 	fingerprint string
 }
 
-// HandlerConfig declares one handler. Exactly one kind is set; webhook is
-// the only one so far.
+// HandlerConfig declares one handler. Exactly one kind is set: webhook, or
+// one registered with RegisterKind.
 type HandlerConfig struct {
 	Webhook *WebhookConfig `yaml:"webhook,omitempty"`
+
+	// kind and cfg are the other kind, set when decoding.
+	kind string
+	cfg  KindConfig
 }
 
 // WebhookConfig is an HTTP handler. The secret signs every request (see
@@ -188,11 +191,7 @@ func (c *Config) validate() error {
 		return fmt.Errorf("version must be 1, got %d", c.Version)
 	}
 	for _, name := range sortedKeys(c.Handlers) {
-		h := c.Handlers[name]
-		if h.Webhook == nil {
-			return fmt.Errorf("handler %q: no kind set (webhook)", name)
-		}
-		if err := h.Webhook.validate(); err != nil {
+		if err := c.Handlers[name].validate(); err != nil {
 			return fmt.Errorf("handler %q: %w", name, err)
 		}
 	}
@@ -221,6 +220,9 @@ func (c *Config) checkEvent(hook string, refs Refs) error {
 	seen := map[string]bool{}
 	for _, ref := range refs {
 		if err := c.CheckRef(ref); err != nil {
+			return err
+		}
+		if err := c.checkAnswers(hook, ref.Handler, true); err != nil {
 			return err
 		}
 		if seen[ref.Handler] {
@@ -274,6 +276,16 @@ func (c *Config) CheckRef(r Ref) error {
 	return fmt.Errorf("on_failure must be %q or %q, got %q", Fail, Ignore, r.OnFailure)
 }
 
+// CheckStrategyRef is CheckRef for the reference of a strategy (hook, the
+// name it is configured under in mapping.yaml): it also refuses a handler
+// that only publishes, since a strategy needs its answer.
+func (c *Config) CheckStrategyRef(hook string, r Ref) error {
+	if err := c.CheckRef(r); err != nil {
+		return err
+	}
+	return c.checkAnswers(hook, r.Handler, false)
+}
+
 func (w *WebhookConfig) validate() error {
 	if w.URL == "" {
 		return errors.New("webhook: url is required")
@@ -293,20 +305,9 @@ func (w *WebhookConfig) validate() error {
 
 // secret reads the webhook's signing secret.
 func (w *WebhookConfig) secret() ([]byte, error) {
-	if w.SecretEnv != "" {
-		s := os.Getenv(w.SecretEnv)
-		if s == "" {
-			return nil, fmt.Errorf("webhook: $%s is not set", w.SecretEnv)
-		}
-		return []byte(s), nil
-	}
-	b, err := fsx.ReadFile(w.SecretFile)
+	s, err := ReadSecret("webhook", w.SecretEnv, w.SecretFile)
 	if err != nil {
-		return nil, fmt.Errorf("webhook: reading secret: %w", err)
-	}
-	s := strings.TrimRight(string(b), "\r\n")
-	if s == "" {
-		return nil, fmt.Errorf("webhook: secret file %s is empty", w.SecretFile)
+		return nil, err
 	}
 	return []byte(s), nil
 }

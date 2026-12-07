@@ -57,7 +57,7 @@ func NewAssigner(s *mapping.IDStrategy, target string, caps connector.Capabiliti
 	a := &Assigner{target: target}
 	if s.Handler != "" {
 		ref := hooks.Ref{Handler: s.Handler, OnFailure: hooks.OnFailure(s.OnFailure)}
-		if err := d.Config().CheckRef(ref); err != nil {
+		if err := d.Config().CheckStrategyRef(Hook, ref); err != nil {
 			return nil, fmt.Errorf("ids: ids.target: %w", err)
 		}
 		if ref.OnFailure == hooks.Ignore {
