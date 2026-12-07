@@ -83,3 +83,23 @@ handlers:
 - **`message_id` is the event ID**, `type` the hook, and the message is persistent. RabbitMQ doesn't deduplicate: a consumer deduplicates on `message_id`. The routing key is the hook name by default (`import.user.result`), so a queue bound to `import.user.#` or `#` on a topic exchange picks what it needs.
 - **The URL holds the credentials**, so it comes from the environment or a file, and is never put in an error. The connection is made at the first message, and made again after it breaks.
 - **Headers** carry `hook`, `event_id` and `job_id`. CloudEvents binary mode uses `cloudEvents:`-prefixed headers (`cloudEvents:specversion`, `cloudEvents:id`, ...), the names the AMQP protocol binding gives its application properties, with the content type in `content_type`.
+
+## Amazon SQS
+
+```yaml
+handlers:
+  bus:
+    sqs:
+      queue_url: https://sqs.eu-west-1.amazonaws.com/123456789012/iamigrate   # required
+      region: eu-west-1                       # from an amazonaws.com queue_url, else from $AWS_REGION
+      endpoint_url: http://localhost:4566     # to reach an emulator
+      format: cloudevents                     # structured; binary mode isn't available
+      max_message_bytes: 250000               # larger batches are split (default 250000, under SQS's 256 KiB)
+      timeout: 30s                            # per message (default 30s)
+```
+
+- **Credentials** are the AWS SDK's default chain: the environment (`AWS_ACCESS_KEY_ID`, ...), the shared credentials and config files, or the role of the instance, task or pod. `hooks.yaml` never holds a key. They are resolved at the first message.
+- **Attributes**: `hook`, `event_id` and `job_id` are message attributes, so a consumer can route or deduplicate without opening the body.
+- **FIFO queues** (a `.fifo` queue URL): `MessageDeduplicationId` is the event ID, so SQS drops a redelivered event within its five-minute deduplication window, and `MessageGroupId` is the job ID, so a job's events are delivered in order. A standalone command, which has no job, uses the group `iamigrate`. Enable content-based deduplication on the queue or not: the ID is always sent.
+- **Standard queues** deliver at least once and out of order, and have no deduplication: a consumer deduplicates on the `event_id` attribute.
+- The message body is the envelope (or CloudEvent) JSON, which must fit the queue's maximum message size together with its attributes: larger batches are split, so keep `max_message_bytes` under the queue's `MaximumMessageSize`.
