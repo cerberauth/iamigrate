@@ -175,3 +175,27 @@ handlers:
 - **Ordering**: with `ordering: true` the ordering key is the job ID, so a subscription with message ordering enabled delivers a job's events in the order they were published. Ordering is a property of the subscription (`enable_message_ordering`), and the publisher has to ask for it. After a failed publish Pub/Sub would refuse every later message with the same key, so the key is resumed and the next call, or a [durable](../#durable-delivery) redelivery, goes out.
 - **Attributes**: `hook`, `event_id`, `job_id` and `content-type`. Pub/Sub has no deduplication on publish: a subscriber deduplicates on `event_id`.
 - **CloudEvents binary mode** follows the Pub/Sub protocol binding: the data is the message, and the attributes are `ce-` prefixed message attributes (`ce-specversion`, `ce-id`, `ce-type`, `ce-source`, ...).
+
+## Azure Service Bus
+
+```yaml
+handlers:
+  bus:
+    servicebus:
+      namespace: acme.servicebus.windows.net   # reached with DefaultAzureCredential; or:
+      # connection_string_env: SERVICEBUS_CONNECTION_STRING   # or connection_string_file
+      entity: iamigrate                        # required: the queue, or the topic
+      sessions: false                          # true for a session-enabled entity
+      format: cloudevents                      # structured; binary mode isn't available
+      max_message_bytes: 200000                # larger batches are split (default 200000, under the standard tier's 256 KB)
+      timeout: 30s                             # per message (default 30s)
+```
+
+- **Authentication**: `DefaultAzureCredential` (the environment, a managed identity, the Azure CLI, ...) against `namespace`, which needs the *Azure Service Bus Data Sender* role; or a connection string, a credential that comes from the environment or a file, never from `hooks.yaml`. Exactly one of the two. The connection is made at the first message.
+- **`MessageId` is the event ID**, so an entity with duplicate detection enabled drops a redelivered event within its detection window.
+- **Sessions**: for a session-enabled entity set `sessions: true`: the session ID is the job ID (`iamigrate` for a standalone command), so a job's events are delivered in order. An entity that requires sessions refuses a message without one.
+- **Queues and topics**: `entity` is either. The hook is the message's `Subject` and an application property, next to `event_id`, `job_id` and `outcome` (`done` or `failed` for the job events, `succeeded`, `failed` or `mixed` for a batch of per-user results), so a subscription's SQL filter can pick what it wants:
+
+  ```sql
+  hook = 'import.user.result' AND outcome = 'failed'
+  ```

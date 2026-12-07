@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cerberauth/iamigrate/pkg/hooks"
 	"github.com/stretchr/testify/require"
@@ -53,13 +54,21 @@ type Harness struct {
 
 const jobID = "job-7"
 
-func envelope(hook string, items int) hooks.Envelope {
+// nonce differs on every run of the test, so a destination that remembers
+// message IDs for a while (a queue's duplicate detection) doesn't drop what
+// an earlier run sent.
+var nonce = fmt.Sprint(time.Now().UnixNano())
+
+// envelope builds the envelope of a subtest. Its event ID is derived from the
+// subtest, so one that deduplicates on it (a queue with duplicate detection)
+// doesn't drop what another subtest sent.
+func envelope(t *testing.T, hook string, items int) hooks.Envelope {
 	list := make([]any, items)
 	for i := range list {
 		list[i] = map[string]any{"source_id": fmt.Sprintf("user-%05d", i), "outcome": "succeeded", "follow_ups": []string{"password_reset"}}
 	}
 	return hooks.Envelope{
-		Version: hooks.Version, Hook: hook, EventID: hooks.EventID(jobID, hook, "importing", 1),
+		Version: hooks.Version, Hook: hook, EventID: hooks.EventID(jobID+"/"+nonce+t.Name(), hook, "importing", 1),
 		JobID: jobID, State: "importing", Batch: &hooks.BatchInfo{Index: 1, Size: items},
 		Data: map[string]any{"items": list},
 	}
@@ -71,14 +80,14 @@ func Run(t *testing.T, h Harness) {
 		handler, _ := h.New(t, hooks.PublishConfig{})
 		_, ok := handler.(hooks.PublishOnly)
 		require.True(t, ok, "the handler must implement hooks.PublishOnly")
-		raw, err := handler.Call(context.Background(), envelope(hooks.ImportUserResult, 1))
+		raw, err := handler.Call(context.Background(), envelope(t, hooks.ImportUserResult, 1))
 		require.NoError(t, err)
 		require.Empty(t, raw)
 	})
 
 	t.Run("iamigrate format", func(t *testing.T) {
 		handler, received := h.New(t, hooks.PublishConfig{})
-		env := envelope(hooks.ImportUserResult, 3)
+		env := envelope(t, hooks.ImportUserResult, 3)
 		_, err := handler.Call(context.Background(), env)
 		require.NoError(t, err)
 		got := received()
@@ -101,7 +110,7 @@ func Run(t *testing.T, h Harness) {
 
 	t.Run("cloudevents structured", func(t *testing.T) {
 		handler, received := h.New(t, hooks.PublishConfig{Format: hooks.FormatCloudEvents})
-		env := envelope(hooks.ImportAfter, 1)
+		env := envelope(t, hooks.ImportAfter, 1)
 		_, err := handler.Call(context.Background(), env)
 		require.NoError(t, err)
 		got := received()
@@ -122,7 +131,7 @@ func Run(t *testing.T, h Harness) {
 	if h.Binary {
 		t.Run("cloudevents binary", func(t *testing.T) {
 			handler, received := h.New(t, hooks.PublishConfig{Format: hooks.FormatCloudEvents, Mode: hooks.ModeBinary})
-			env := envelope(hooks.ImportAfter, 2)
+			env := envelope(t, hooks.ImportAfter, 2)
 			_, err := handler.Call(context.Background(), env)
 			require.NoError(t, err)
 			got := received()
@@ -141,7 +150,8 @@ func Run(t *testing.T, h Harness) {
 	t.Run("never carries credentials", func(t *testing.T) {
 		for _, pc := range []hooks.PublishConfig{{}, {Format: hooks.FormatCloudEvents}} {
 			handler, received := h.New(t, pc)
-			env := envelope(hooks.ImportAfter, 1)
+			env := envelope(t, hooks.ImportAfter, 1)
+			env.EventID = hooks.EventID(jobID+"/"+nonce+t.Name()+"/"+pc.Format, env.Hook, "importing", 1)
 			env.Data = map[string]any{"report": map[string]any{
 				"succeeded": []string{"u1"},
 				"user":      map[string]any{"password_hash": "$2b$04$abc", "mfa": map[string]any{"totp_secret": "JBSWY3DP"}, "email": "a@example.com"},
@@ -158,7 +168,7 @@ func Run(t *testing.T, h Harness) {
 
 	t.Run("the same event has the same message ID", func(t *testing.T) {
 		handler, received := h.New(t, hooks.PublishConfig{})
-		env := envelope(hooks.ImportUserResult, 1)
+		env := envelope(t, hooks.ImportUserResult, 1)
 		for range 2 {
 			_, err := handler.Call(context.Background(), env)
 			require.NoError(t, err)
@@ -183,7 +193,7 @@ func Run(t *testing.T, h Harness) {
 			handler, received := h.New(t, hooks.PublishConfig{})
 			// about three times what fits: each item is under 100 bytes
 			n := max(2000, 3*h.MaxSize/80)
-			env := envelope(hooks.ImportUserResult, n)
+			env := envelope(t, hooks.ImportUserResult, n)
 			_, err := handler.Call(context.Background(), env)
 			require.NoError(t, err)
 			got := received()
