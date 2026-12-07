@@ -43,6 +43,11 @@ type Harness struct {
 	// MaxSize is the broker's largest message, 0 when none matters: a test
 	// of splitting runs with it.
 	MaxSize int
+	// CloudEventsOnly is set when the destination takes CloudEvents and
+	// nothing else (Event Grid): the handler sends them whatever the format
+	// asked for, so the iamigrate format isn't tested and the other tests
+	// read CloudEvents.
+	CloudEventsOnly bool
 	// Deduplicates is set when the destination drops a second message with
 	// the same message ID (a JetStream stream, a FIFO queue): the same event
 	// published twice then arrives once.
@@ -74,6 +79,32 @@ func envelope(t *testing.T, hook string, items int) hooks.Envelope {
 	}
 }
 
+// sentEvent is the part of a published message the tests compare.
+type sentEvent struct {
+	ID    string
+	Items []any
+}
+
+// sent decodes a published body: the envelope, or a CloudEvent for a
+// destination that only takes those.
+func sent(t *testing.T, h Harness, body []byte) sentEvent {
+	t.Helper()
+	if h.CloudEventsOnly {
+		var ev struct {
+			ID   string `json:"id"`
+			Data struct {
+				Items []any `json:"items"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(body, &ev))
+		return sentEvent{ID: ev.ID, Items: ev.Data.Items}
+	}
+	var env hooks.Envelope
+	require.NoError(t, json.Unmarshal(body, &env))
+	items, _ := env.Data.(map[string]any)["items"].([]any)
+	return sentEvent{ID: env.EventID, Items: items}
+}
+
 // Run runs the conformance test.
 func Run(t *testing.T, h Harness) {
 	t.Run("never answers", func(t *testing.T) {
@@ -85,28 +116,30 @@ func Run(t *testing.T, h Harness) {
 		require.Empty(t, raw)
 	})
 
-	t.Run("iamigrate format", func(t *testing.T) {
-		handler, received := h.New(t, hooks.PublishConfig{})
-		env := envelope(t, hooks.ImportUserResult, 3)
-		_, err := handler.Call(context.Background(), env)
-		require.NoError(t, err)
-		got := received()
-		require.Len(t, got, 1)
-		var sent hooks.Envelope
-		require.NoError(t, json.Unmarshal(got[0].Body, &sent))
-		require.Equal(t, env.EventID, sent.EventID)
-		require.Equal(t, env.Hook, sent.Hook)
-		require.Equal(t, jobID, sent.JobID)
-		require.Len(t, sent.Data.(map[string]any)["items"], 3)
-		if h.MessageID {
-			require.Equal(t, env.EventID, got[0].ID, "the event ID is the message ID")
-		}
-		if h.Attributes {
-			require.Equal(t, env.Hook, got[0].Attributes["hook"])
-			require.Equal(t, env.EventID, got[0].Attributes["event_id"])
-			require.Equal(t, jobID, got[0].Attributes["job_id"])
-		}
-	})
+	if !h.CloudEventsOnly {
+		t.Run("iamigrate format", func(t *testing.T) {
+			handler, received := h.New(t, hooks.PublishConfig{})
+			env := envelope(t, hooks.ImportUserResult, 3)
+			_, err := handler.Call(context.Background(), env)
+			require.NoError(t, err)
+			got := received()
+			require.Len(t, got, 1)
+			var sent hooks.Envelope
+			require.NoError(t, json.Unmarshal(got[0].Body, &sent))
+			require.Equal(t, env.EventID, sent.EventID)
+			require.Equal(t, env.Hook, sent.Hook)
+			require.Equal(t, jobID, sent.JobID)
+			require.Len(t, sent.Data.(map[string]any)["items"], 3)
+			if h.MessageID {
+				require.Equal(t, env.EventID, got[0].ID, "the event ID is the message ID")
+			}
+			if h.Attributes {
+				require.Equal(t, env.Hook, got[0].Attributes["hook"])
+				require.Equal(t, env.EventID, got[0].Attributes["event_id"])
+				require.Equal(t, jobID, got[0].Attributes["job_id"])
+			}
+		})
+	}
 
 	t.Run("cloudevents structured", func(t *testing.T) {
 		handler, received := h.New(t, hooks.PublishConfig{Format: hooks.FormatCloudEvents})
@@ -179,10 +212,7 @@ func Run(t *testing.T, h Harness) {
 			return
 		}
 		require.GreaterOrEqual(t, len(got), 2)
-		var a, b hooks.Envelope
-		require.NoError(t, json.Unmarshal(got[0].Body, &a))
-		require.NoError(t, json.Unmarshal(got[1].Body, &b))
-		require.Equal(t, a.EventID, b.EventID, "a redelivered event keeps its ID, for the receiver to deduplicate")
+		require.Equal(t, sent(t, h, got[0].Body).ID, sent(t, h, got[1].Body).ID, "a redelivered event keeps its ID, for the receiver to deduplicate")
 		if h.MessageID {
 			require.Equal(t, got[0].ID, got[1].ID)
 		}
@@ -201,10 +231,9 @@ func Run(t *testing.T, h Harness) {
 			seen, ids := map[string]bool{}, map[string]bool{}
 			for _, m := range got {
 				require.LessOrEqual(t, len(m.Body), h.MaxSize)
-				var part hooks.Envelope
-				require.NoError(t, json.Unmarshal(m.Body, &part))
-				ids[part.EventID] = true
-				for _, it := range part.Data.(map[string]any)["items"].([]any) {
+				part := sent(t, h, m.Body)
+				ids[part.ID] = true
+				for _, it := range part.Items {
 					seen[it.(map[string]any)["source_id"].(string)] = true
 				}
 			}
