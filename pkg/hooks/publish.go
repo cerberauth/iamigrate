@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 )
 
@@ -115,6 +116,15 @@ type Publisher struct {
 // NewPublisher returns the Publisher sending through t as c says.
 func NewPublisher(t Transport, c PublishConfig) *Publisher {
 	return &Publisher{t: t, cfg: c}
+}
+
+// Close closes the transport, if it has anything to close (a connection to
+// the broker).
+func (p *Publisher) Close() error {
+	if c, ok := p.t.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
 }
 
 // PublishOnly marks p as unable to answer.

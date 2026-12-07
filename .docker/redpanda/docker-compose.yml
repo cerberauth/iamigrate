@@ -1,0 +1,27 @@
+# Spins up a disposable single-node Redpanda (Kafka API) for the gated test
+# in pkg/hooks/kafka/live_test.go.
+#
+# Usage:
+#   docker compose -f .docker/redpanda/docker-compose.yml up --wait
+#   KAFKA_BROKERS=127.0.0.1:19092 go test ./pkg/hooks/kafka/... -run TestLive
+#   docker compose -f .docker/redpanda/docker-compose.yml down -v
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    command:
+      - redpanda
+      - start
+      - --smp=1
+      - --memory=512M
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:19092
+      - --advertise-kafka-addr=PLAINTEXT://127.0.0.1:19092
+    ports:
+      - "19092:19092"
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "info", "--brokers=127.0.0.1:19092"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
