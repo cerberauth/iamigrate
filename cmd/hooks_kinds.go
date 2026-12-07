@@ -8,5 +8,6 @@ import (
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/kafka"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/nats"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/slack"
+	_ "github.com/cerberauth/iamigrate/pkg/hooks/sqs"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/teams"
 )
