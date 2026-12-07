@@ -1,0 +1,7 @@
+package cmd
+
+// The handler kinds a hooks.yaml can declare register themselves when their
+// package is imported.
+import (
+	_ "github.com/cerberauth/iamigrate/pkg/hooks/slack"
+)

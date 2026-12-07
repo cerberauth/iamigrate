@@ -1,0 +1,40 @@
+---
+title: Notifications
+description: Tell a chat channel or a mailbox when a job finishes, fails or its import or verification is done.
+---
+
+A notification handler turns the job-level [events](../events/) into a readable message, so the people running a migration hear about it without a webhook receiver of their own. Each kind is a handler in [`hooks.yaml`](../), referenced by events like any other:
+
+```yaml
+handlers:
+  team:
+    slack: {webhook_url_env: SLACK_WEBHOOK_URL}
+events:
+  job.done: {handler: team}
+  job.failed: {handler: team}
+  import.after: [{handler: audit}, {handler: team}]
+```
+
+What they have in common:
+
+- **Events.** `job.done`, `job.failed`, `import.after` and `verify.after`. Naming another event is an error, and the per-user event `import.user.result` is rejected outright: a message must never list users.
+- **Content.** The job ID, the counts (succeeded, failed, skipped, follow-ups, what verification found), how long the job took, and where the detail is (`iamigrate job report <id>`, or `job status <id>` for a failure). Never user data: no identifiers, no per-user lists, no error text, which a connector may build from a record, and no file paths. `job.done` and `job.failed` carry these counts as a `summary` in their [payload](../events/#job-events), for any handler.
+- **They only publish.** A notification can't answer, so it is refused as a strategy's handler. It is told about a veto or decide event without taking part in it: `verify.after` can have one handler that decides (a [webhook](../), `exec` or `cel` handler) and any number of notification handlers next to it, which never veto or decide.
+- **Failures.** A notification that can't be sent is recorded and ignored, like any notify event's failure (`on_failure: fail` makes it fail the step), and can be made [durable](../#durable-delivery).
+- **Credentials** (a webhook URL, a bot token, a password) come from the environment or a file, never from `hooks.yaml`, so the file can be shared and the secret never lands on a job. A webhook URL is itself a credential and is never put in an error.
+
+## Slack
+
+```yaml
+handlers:
+  team:
+    slack:
+      webhook_url_env: SLACK_WEBHOOK_URL   # an incoming webhook URL; or webhook_url_file
+      # or a bot token and the channel it posts to:
+      # token_env: SLACK_BOT_TOKEN         # or token_file
+      # channel: C0123456789
+      timeout: 10s                         # per try (default 10s)
+      retries: 3                           # on a 5xx, a 429 or a network error (default 3, 0 for none)
+```
+
+Exactly one of an incoming webhook and a bot token. The message is laid out in Block Kit: a header with the outcome, the counts as fields, and the pointer to the detail as context, within Slack's limits (a header of 150 characters, 10 fields to a section). Messages are spaced at least a second apart, and a `429` is retried after the `Retry-After` Slack asks. A bot token posts with `chat.postMessage`, whose `{"ok": false}` answers are failures.

@@ -151,6 +151,10 @@ For a strategy it runs once **per item** of the batch, and iamigrate builds the 
 
 The standard CEL functions are available, with the string, list, math and encoder extensions (`lowerAscii()`, `split()`, `base64.encode()`, ...). Whole numbers in the data are integers. An expression that errors at run time (`data.missing.key`) fails the call, which `on_failure` then handles.
 
+### Notification handlers
+
+`slack` (and, in time, other kinds) turn the job-level events into a message for people: see [Notifications](./notifications/).
+
 ### Publish-only handlers
 
 A message broker is one way: publishing can't return `{"allow": false}` or a strategy's `{"results": ...}`. A handler kind that only publishes is therefore for **notify events** alone. `hooks.yaml` and `mapping.yaml` are rejected, naming the handler and the hook, when one is set on a veto or decide event, or delegated a strategy:

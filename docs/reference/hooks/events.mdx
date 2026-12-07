@@ -41,6 +41,8 @@ All five send the job, without the results of its steps (their own events carry 
 }
 ```
 
+`job.done` and `job.failed` also carry a `summary` of how the job went, counts only (each part is there once its step has a result): `{"duration_seconds": 125, "exported": 12, "succeeded": 10, "failed": 1, "skipped": 1, "follow_ups": {"password_reset": 10, "reenrollment": 0, "recovery_code_regen": 2}, "verify": {"source_count": 11, "target_count": 10, "missing": 1, "drift": 0}}`.
+
 A failing `state.enter` or `state.exit` with `on_failure: fail` fails the job in that state. A failing `job.done` or `job.failed` is only recorded: the job is over.
 
 ## Step events

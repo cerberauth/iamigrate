@@ -231,8 +231,14 @@ func (c *Config) validate() error {
 // it, and that none is listed twice, since their event IDs tell them apart
 // by handler.
 func (c *Config) checkEvent(hook string, refs Refs) error {
-	if events[hook] == decide && len(refs) > 1 {
-		return errors.New("a decide event takes exactly one handler, since its answer is interpreted by the step")
+	answering := 0
+	for _, ref := range refs {
+		if !c.isNotifier(ref.Handler) {
+			answering++
+		}
+	}
+	if events[hook] == decide && answering > 1 {
+		return errors.New("a decide event takes exactly one handler, since its answer is interpreted by the step (notification handlers can be added to it)")
 	}
 	seen := map[string]bool{}
 	for _, ref := range refs {
