@@ -156,3 +156,22 @@ handlers:
 - **Credentials** are the AWS SDK's default chain (the environment, the shared files, a role), never `hooks.yaml`.
 - **`PutEvents` answers per entry**: a call that succeeds can still report an entry failed. A throttled or internally failed entry is sent again, up to `retries`, with a growing wait; an entry that can't succeed (malformed, or too large) is an error at once.
 - EventBridge doesn't deduplicate, and gives each event an ID of its own: a consumer deduplicates on the envelope's `event_id` (the CloudEvent's `id`) in `detail`.
+
+## Google Cloud Pub/Sub
+
+```yaml
+handlers:
+  bus:
+    pubsub:
+      topic: projects/acme/topics/iamigrate   # required, the topic's full name
+      ordering: true                          # the job ID as ordering key (default false)
+      format: cloudevents
+      mode: binary
+      max_message_bytes: 9000000              # larger batches are split (default 9000000, under the 10 MB limit)
+      timeout: 30s                            # per message (default 30s)
+```
+
+- **Credentials** are Application Default Credentials: `GOOGLE_APPLICATION_CREDENTIALS`, the credentials of `gcloud auth application-default login`, or the service account of the workload. `hooks.yaml` never holds a key. Set `PUBSUB_EMULATOR_HOST` to use the emulator. The client connects at the first message.
+- **Ordering**: with `ordering: true` the ordering key is the job ID, so a subscription with message ordering enabled delivers a job's events in the order they were published. Ordering is a property of the subscription (`enable_message_ordering`), and the publisher has to ask for it. After a failed publish Pub/Sub would refuse every later message with the same key, so the key is resumed and the next call, or a [durable](../#durable-delivery) redelivery, goes out.
+- **Attributes**: `hook`, `event_id`, `job_id` and `content-type`. Pub/Sub has no deduplication on publish: a subscriber deduplicates on `event_id`.
+- **CloudEvents binary mode** follows the Pub/Sub protocol binding: the data is the message, and the attributes are `ce-` prefixed message attributes (`ce-specversion`, `ce-id`, `ce-type`, `ce-source`, ...).
