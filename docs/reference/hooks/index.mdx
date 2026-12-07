@@ -8,7 +8,7 @@ Hooks let you customize a migration without forking iamigrate. There are two kin
 - **Events** tell your code what is happening: a job starting, a state entered, an export finished, each user's import outcome. A few can also stop the step (a *veto*) or decide its outcome (validate's problems, verify's drift). See [Events](./events/).
 - **Strategies** hand a decision iamigrate otherwise makes itself to your code: the ID a user gets in the target, a custom value transform, which users are exported or imported, the final payload sent to the target, how users are looked up when verifying. Each keeps today's behavior unless you configure it. See [Strategies](./strategies/).
 
-Your code is reached through a **handler**. The base kind is an HTTP **webhook**: iamigrate POSTs a signed JSON request and reads the answer from the response body. [Publish-only handlers](#publish-only-handlers) send notify events to a message broker instead, one way.
+Your code is reached through a **handler**. The base kind is an HTTP **webhook**: iamigrate POSTs a signed JSON request and reads the answer from the response body. An [`exec`](#exec-handlers) handler talks to a local program instead, and a [`cel`](#cel-handlers) handler evaluates expressions in process, so a migration can be customized without running a service. [Publish-only handlers](#publish-only-handlers) send notify events to a message broker instead, one way.
 
 With no hooks configured, iamigrate behaves exactly as without this feature.
 
@@ -86,6 +86,70 @@ With several handlers, each one's `event_id` is derived from the handler's name 
 ### `filter`
 
 A reference to a per-user notify event (`import.user.result`) can keep only some of the items. `filter` maps an item's field to a value, or a list of values; an item is sent when every field has one of them (a list field, such as `follow_ups`, when any of its elements has). A call is made only for a handler that has items left, so a filter that matches nothing sends nothing. The fields are those of an [item](./events/#importuserresult-notify).
+
+### Exec handlers
+
+An `exec` handler runs a local program and talks to it in JSON lines: one envelope per line on its standard input, one answer per line on its standard output.
+
+```yaml
+handlers:
+  custom:
+    exec:
+      command: [python3, /srv/migration/hook.py]   # required; no shell
+      env: [PYTHONPATH, MODE=strict]               # the program's whole environment (default none)
+      timeout: 10s                                 # per call (default 10s)
+      retries: 3                                   # on a crash, a closed output or a timeout (default 3, 0 for none)
+      batch_size: 100                              # users per line, for per-user hooks (default 100)
+```
+
+```python
+import json, sys
+
+for line in sys.stdin:
+    env = json.loads(line)                         # the envelope, as a webhook gets it
+    if env["hook"] == "import.before":
+        print(json.dumps({"allow": True}), flush=True)
+    else:
+        print(flush=True)                          # an empty answer
+```
+
+The program is started when the first call needs it, one process per handler, and stays up for the rest of the run: calls are one at a time, a line in and a line out, so **always flush** after each answer. The answers mean what they mean for a webhook (see [Answers](#answers)). An empty line, or `null`, is an empty answer; `{"error": "..."}` fails the call, which `on_failure` then handles, and isn't retried since the program answered.
+
+- The program is run without a shell, with exactly the environment `env` lists: `NAME` passes iamigrate's value of `NAME`, `NAME=value` sets one. It never gets the credentials iamigrate's connectors read from theirs unless you list them.
+- A call that doesn't get its answer within `timeout`, or finds the program dead, kills it and goes again on a fresh one, up to `retries` times. A resumed job fires its events again with the same `event_id`, so the program may see a call twice.
+- Its standard error is forwarded to iamigrate's, each line prefixed with `hook exec <program>:`.
+- At the end of the command iamigrate closes the program's input, which a program reading to the end takes as its cue to exit, and kills it if it doesn't.
+
+An `exec` handler can only be declared in `hooks.yaml`: a job's params and its mapping can't add one, they only name handlers. A server runs it as its own user for every job, so [`serve`](../cli/serve/) refuses a `hooks.yaml` with one unless started with `--allow-exec-hooks`.
+
+### CEL handlers
+
+A `cel` handler evaluates [Common Expression Language](https://cel.dev) expressions in process: a simple transform or decision with no program or service at all.
+
+```yaml
+handlers:
+  rules:
+    cel:
+      expressions:
+        import.before: '{"allow": size(data.users) <= 10000, "reason": "run in smaller batches"}'
+        id.target: '{"id": "u-" + user.email.lowerAscii()}'
+events:
+  import.before: {handler: rules}
+```
+
+Each hook has one expression, and its value is the answer, in the same shape a webhook answers with. A `hooks.yaml` that doesn't compile, names something that isn't a hook point, or whose handler has no expression for a hook it is set on is an error at load time, not mid-run.
+
+For an event the expression runs once and sees:
+
+| Variable | Meaning |
+| --- | --- |
+| `data` | The envelope's `data`, [what the event sends](./events/) |
+| `hook`, `job_id`, `state`, `event_id` | The envelope's fields (`""` when it has none) |
+| `batch` | `{"index": n, "size": n}`, an empty map when the call has none |
+
+For a strategy it runs once **per item** of the batch, and iamigrate builds the `{"results": {...}}` answer itself. It sees `item` (and `user`, the same, for the strategies about users), `key` (the item's key, its `source_id` for a user), and `hook`, `job_id`, `state`, `event_id`.
+
+The standard CEL functions are available, with the string, list, math and encoder extensions (`lowerAscii()`, `split()`, `base64.encode()`, ...). Whole numbers in the data are integers. An expression that errors at run time (`data.missing.key`) fails the call, which `on_failure` then handles.
 
 ### Publish-only handlers
 

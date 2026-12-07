@@ -119,7 +119,7 @@ func TestStrategyRefusesAPublishOnlyHandler(t *testing.T) {
 
 func TestKindConfigIsChecked(t *testing.T) {
 	for name, tc := range map[string]struct{ yaml, want string }{
-		"unknown kind":    {"version: 1\nhandlers: {h: {nope: {}}}", "field nope not found: the handler kinds are webhook, testbus, testchat"},
+		"unknown kind":    {"version: 1\nhandlers: {h: {nope: {}}}", "field nope not found: the handler kinds are webhook, cel, exec, testbus, testchat"},
 		"two kinds":       {"version: 1\nhandlers: {h: {testbus: {topic: t}, webhook: {url: 'http://x'}}}", "exactly one kind"},
 		"unknown key":     {"version: 1\nhandlers: {h: {testbus: {topic: t, topik: x}}}", "field topik not found"},
 		"kind validation": {"version: 1\nhandlers: {h: {testbus: {}}}", "testbus: topic is required"},

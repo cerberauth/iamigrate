@@ -28,6 +28,7 @@ const shutdownTimeout = 10 * time.Second
 func newServeCmd() *cobra.Command {
 	var (
 		listen, store, hooksPath, watchPath string
+		allowExec                           bool
 		rescan                              time.Duration
 	)
 
@@ -55,6 +56,9 @@ func newServeCmd() *cobra.Command {
 			// clients send, can't add one or change where it points.
 			if runner.Hooks, err = loadHooks(hooksPath); err != nil {
 				return err
+			}
+			if runner.Hooks.Config().UsesKind("exec") && !allowExec {
+				return errors.New("--hooks declares exec handlers: every job of this server would run a local program as this process's user; pass --allow-exec-hooks to allow it")
 			}
 			ln, err := net.Listen("tcp", listen)
 			if err != nil {
@@ -136,6 +140,7 @@ func newServeCmd() *cobra.Command {
 	cmd.Flags().DurationVar(&rescan, "rescan", 30*time.Second,
 		"how often to look for unfinished jobs nobody runs, such as those of a replica that stopped (0 to only look at start)")
 	cmd.Flags().StringVar(&watchPath, "watch", "", "watchers.yaml path: watchers that start a job from a template for each new object in a bucket")
+	cmd.Flags().BoolVar(&allowExec, "allow-exec-hooks", false, "let --hooks declare exec handlers, which run a local program as this process's user")
 	cmd.Flags().StringVar(&hooksPath, "hooks", "", "hooks.yaml path: the hooks every job fires, and the handlers job mappings can delegate strategies to")
 	return cmd
 }

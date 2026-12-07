@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"time"
 )
@@ -54,6 +55,21 @@ func New(cfg *Config) (*Dispatcher, error) {
 	}
 	d.scope = "run-" + hex.EncodeToString(b[:])
 	return d, nil
+}
+
+// Close stops what the handlers started, the programs of exec handlers.
+// It is safe on a nil Dispatcher.
+func (d *Dispatcher) Close() error {
+	if d == nil {
+		return nil
+	}
+	var errs []error
+	for _, h := range d.handlers {
+		if c, ok := h.(io.Closer); ok {
+			errs = append(errs, c.Close())
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // SetHandler replaces (or adds) the handler named name, for tests and for
