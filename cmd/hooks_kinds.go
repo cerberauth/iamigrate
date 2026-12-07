@@ -8,6 +8,7 @@ import (
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/eventbridge"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/kafka"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/nats"
+	_ "github.com/cerberauth/iamigrate/pkg/hooks/pubsub"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/slack"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/sns"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/sqs"

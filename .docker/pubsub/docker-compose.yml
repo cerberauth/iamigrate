@@ -1,0 +1,12 @@
+# Spins up a disposable Google Cloud Pub/Sub emulator for the gated test in
+# pkg/hooks/pubsub/live_test.go.
+#
+# Usage:
+#   docker compose -f .docker/pubsub/docker-compose.yml up --wait
+#   PUBSUB_EMULATOR_HOST=127.0.0.1:18681 go test ./pkg/hooks/pubsub/... -run TestLive
+#   docker compose -f .docker/pubsub/docker-compose.yml down -v
+services:
+  pubsub:
+    image: thekevjames/gcloud-pubsub-emulator:latest
+    ports:
+      - "18681:8681"
