@@ -59,6 +59,34 @@ A handler call that still fails after its retries, or answers something iamigrat
 
 Either way, the failure is recorded on the job (see [Results](#results)).
 
+### Several handlers per event
+
+An event takes one reference, or a list of them, so one event can go to an audit webhook and to a second receiver without a relay in between. Existing files keep working unchanged.
+
+```yaml
+events:
+  job.done: [{handler: audit}, {handler: chat}]
+  import.user.result:
+    - {handler: audit}
+    - {handler: followups, filter: {outcome: succeeded, follow_ups: password_reset}}
+```
+
+What a list means depends on the event's kind (see [Events](./events/)):
+
+| Kind | Several handlers |
+| --- | --- |
+| notify | Every handler is called, in order, whatever the others did, each with its own `on_failure`, its own batches and its own recorded [result](#results). The step fails if any of them failed with `on_failure: fail` |
+| veto | Every handler must allow: they are called in order, and the first that vetoes, or fails with `on_failure: fail`, stops the step, so the ones after it are not called |
+| decide | Exactly one handler: its answer is interpreted by the step. A list is a configuration error |
+
+Strategies are delegated to exactly one handler, in `mapping.yaml`.
+
+With several handlers, each one's `event_id` is derived from the handler's name too, so two of them publishing to the same queue don't deduplicate each other's events. They stay the same on every run, a resumed job's included. A handler can be listed once per event.
+
+### `filter`
+
+A reference to a per-user notify event (`import.user.result`) can keep only some of the items. `filter` maps an item's field to a value, or a list of values; an item is sent when every field has one of them (a list field, such as `follow_ups`, when any of its elements has). A call is made only for a handler that has items left, so a filter that matches nothing sends nothing. The fields are those of an [item](./events/#importuserresult-notify).
+
 ### `serve` and security
 
 A server only fires the hooks of the `hooks.yaml` it was started with (`iamigrate serve --hooks`). A job created through `POST /jobs` can't add a hook or change where one points: its params have no hook key, and its mapping can only select one of the server's handlers. This matters because a job's `mapping` param is a path on the server, so an inline URL in a mapping would let an API client make the server send requests anywhere.
@@ -159,7 +187,7 @@ err := hooks.Verify(secret, r.Header.Get(hooks.HeaderTimestamp), body,
 
 ## Results
 
-A hook call that vetoed a step, failed it, or failed and was ignored is recorded on the job, under `hooks`, with its hook, event ID, state, outcome (`vetoed`, `failed` or `ignored`) and reason. So is a job run under another `hooks.yaml` than its previous run, with outcome `changed` (see below). `iamigrate job status` lists them, and so do `GET /jobs/{id}` and `GET /jobs/{id}/report`. Successful calls aren't recorded. Retrying a job from an earlier state drops the results of the states it goes back over.
+A hook call that vetoed a step, failed it, or failed and was ignored is recorded on the job, under `hooks`, with its hook, event ID, state, outcome (`vetoed`, `failed` or `ignored`) and reason. With several handlers on one event, the result also names its `handler`. So is a job run under another `hooks.yaml` than its previous run, with outcome `changed` (see below). `iamigrate job status` lists them, and so do `GET /jobs/{id}` and `GET /jobs/{id}/report`. Successful calls aren't recorded. Retrying a job from an earlier state drops the results of the states it goes back over.
 
 ## Determinism and resuming
 

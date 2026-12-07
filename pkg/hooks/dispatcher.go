@@ -135,14 +135,19 @@ func (d *Dispatcher) Configured(hook string) bool {
 	if d == nil {
 		return false
 	}
-	_, ok := d.cfg.Events[hook]
-	return ok
+	return len(d.cfg.Events[hook]) > 0
 }
 
 // Event fires the event hook with data. It returns a *VetoError for a veto
-// event its handler vetoed, and the handler's error when it failed and its
+// event a handler vetoed, and the handler's error when it failed and its
 // on_failure is fail. Otherwise the step goes on, Answer.Raw holding the
 // answer of a decide event.
+//
+// An event with several handlers calls them in order. A veto event stops at
+// the first that vetoes or fails the step, so all of them must allow. A
+// notify event calls every one whatever the others did, each with its own
+// on_failure and recorded Result; the step fails if any of them did, with
+// every failure in the error.
 func (d *Dispatcher) Event(ctx context.Context, hook string, data any) (Answer, error) {
 	return d.event(ctx, hook, nil, data)
 }
@@ -153,9 +158,10 @@ func (d *Dispatcher) EventAt(ctx context.Context, hook string, index, size int, 
 	return d.event(ctx, hook, &BatchInfo{Index: index, Size: size}, data)
 }
 
-// Notify fires the notify event hook with items, in batches of the
-// handler's batch size rather than one call per item. The handler's answers
-// are ignored.
+// Notify fires the notify event hook with items, in batches of each
+// handler's batch size rather than one call per item. A handler with a
+// filter only gets the items that match it, and no call at all when none
+// does. The handlers' answers are ignored.
 func (d *Dispatcher) Notify(ctx context.Context, hook string, items []any) error {
 	if events[hook] != notify {
 		return fmt.Errorf("hooks: %s isn't a notify event", hook)
@@ -163,14 +169,33 @@ func (d *Dispatcher) Notify(ctx context.Context, hook string, items []any) error
 	if !d.Configured(hook) || len(items) == 0 {
 		return nil
 	}
-	size := d.sizes[d.cfg.Events[hook].Handler]
-	for i, start := 1, 0; start < len(items); i, start = i+1, start+size {
-		batch := items[start:min(start+size, len(items))]
-		if _, err := d.event(ctx, hook, &BatchInfo{Index: i, Size: len(batch)}, map[string]any{"items": batch}); err != nil {
-			return err
+	refs := d.cfg.Events[hook]
+	var errs []error
+	for _, ref := range refs {
+		mine, err := ref.Filter.apply(items)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("hook %s: %w", hook, err))
+			continue
+		}
+		size := d.sizes[ref.Handler]
+		for i, start := 1, 0; start < len(mine); i, start = i+1, start+size {
+			batch := mine[start:min(start+size, len(mine))]
+			if _, err := d.eventRef(ctx, hook, notify, ref, len(refs) > 1, &BatchInfo{Index: i, Size: len(batch)}, map[string]any{"items": batch}); err != nil {
+				errs = append(errs, err)
+			}
 		}
 	}
-	return nil
+	return joinErrors(errs)
+}
+
+func joinErrors(errs []error) error {
+	if len(errs) <= 1 {
+		if len(errs) == 1 {
+			return errs[0]
+		}
+		return nil
+	}
+	return errors.Join(errs...)
 }
 
 func (d *Dispatcher) event(ctx context.Context, hook string, batch *BatchInfo, data any) (Answer, error) {
@@ -181,8 +206,34 @@ func (d *Dispatcher) event(ctx context.Context, hook string, batch *BatchInfo, d
 	if !d.Configured(hook) {
 		return Answer{Allow: true}, nil
 	}
-	ref := d.cfg.Events[hook]
-	env := d.envelope(hook, batch, data)
+	refs := d.cfg.Events[hook]
+	last := Answer{Allow: true}
+	var errs []error
+	for _, ref := range refs {
+		a, err := d.eventRef(ctx, hook, kind, ref, len(refs) > 1, batch, data)
+		if kind == notify {
+			if err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		if err != nil {
+			return Answer{}, err
+		}
+		last = a
+	}
+	return last, joinErrors(errs)
+}
+
+// eventRef calls the handler of one reference of an event. several says the
+// event has more than one, so the event IDs and recorded Results tell the
+// handlers apart.
+func (d *Dispatcher) eventRef(ctx context.Context, hook string, kind eventKind, ref Ref, several bool, batch *BatchInfo, data any) (Answer, error) {
+	salt, name := "", ""
+	if several {
+		salt, name = ref.Handler, ref.Handler
+	}
+	env := d.envelope(hook, salt, batch, data)
 	raw, err := d.call(ctx, ref, env)
 	if err == nil && kind == veto {
 		var a struct {
@@ -193,22 +244,22 @@ func (d *Dispatcher) event(ctx context.Context, hook string, batch *BatchInfo, d
 			err = json.Unmarshal(raw, &a)
 		}
 		if err == nil && a.Allow != nil && !*a.Allow {
-			d.add(Result{Hook: hook, EventID: env.EventID, Outcome: Vetoed, Reason: a.Reason})
+			d.add(Result{Hook: hook, Handler: name, EventID: env.EventID, Outcome: Vetoed, Reason: a.Reason})
 			return Answer{}, &VetoError{Hook: hook, Reason: a.Reason}
 		}
 	}
 	if err != nil {
-		return d.failed(hook, env.EventID, ref.onFailure(kind != notify), err)
+		return d.failed(hook, name, env.EventID, ref.onFailure(kind != notify), err)
 	}
 	return Answer{Allow: true, Raw: raw}, nil
 }
 
-func (d *Dispatcher) failed(hook, eventID string, onFailure OnFailure, err error) (Answer, error) {
+func (d *Dispatcher) failed(hook, handler, eventID string, onFailure OnFailure, err error) (Answer, error) {
 	if onFailure == Ignore {
-		d.add(Result{Hook: hook, EventID: eventID, Outcome: Ignored, Reason: err.Error()})
+		d.add(Result{Hook: hook, Handler: handler, EventID: eventID, Outcome: Ignored, Reason: err.Error()})
 		return Answer{Allow: true}, nil
 	}
-	d.add(Result{Hook: hook, EventID: eventID, Outcome: Failed, Reason: err.Error()})
+	d.add(Result{Hook: hook, Handler: handler, EventID: eventID, Outcome: Failed, Reason: err.Error()})
 	return Answer{}, fmt.Errorf("hook %s: %w", hook, err)
 }
 
@@ -297,7 +348,7 @@ func (d *Dispatcher) strategy(ctx context.Context, hook string, ref Ref, index i
 		}
 		data[it.Key] = it.Data
 	}
-	env := d.envelope(hook, &BatchInfo{Index: index, Size: len(items)}, map[string]any{"items": data})
+	env := d.envelope(hook, "", &BatchInfo{Index: index, Size: len(items)}, map[string]any{"items": data})
 	raw, err := d.call(ctx, ref, env)
 	var res struct {
 		Results map[string]json.RawMessage `json:"results"`
@@ -309,7 +360,7 @@ func (d *Dispatcher) strategy(ctx context.Context, hook string, ref Ref, index i
 		err = checkKeys(data, res.Results)
 	}
 	if err != nil {
-		_, err = d.failed(hook, env.EventID, ref.onFailure(true), err)
+		_, err = d.failed(hook, "", env.EventID, ref.onFailure(true), err)
 		return nil, err
 	}
 	return res.Results, nil
@@ -340,7 +391,14 @@ func (d *Dispatcher) call(ctx context.Context, ref Ref, env Envelope) (json.RawM
 	return h.Call(ctx, env)
 }
 
-func (d *Dispatcher) envelope(hook string, batch *BatchInfo, data any) Envelope {
+// envelope builds the request of a hook call. salt, a handler's name for an
+// event with several, keeps their event IDs apart; "" gives the ID the
+// event has when it has one handler, whatever its name.
+func (d *Dispatcher) envelope(hook, salt string, batch *BatchInfo, data any) Envelope {
+	scope := d.scope
+	if salt != "" {
+		scope += "\x00" + salt
+	}
 	index := 0
 	if batch != nil {
 		index = batch.Index
@@ -348,7 +406,7 @@ func (d *Dispatcher) envelope(hook string, batch *BatchInfo, data any) Envelope 
 	return Envelope{
 		Version: Version,
 		Hook:    hook,
-		EventID: EventID(d.scope, hook, d.state, index),
+		EventID: EventID(scope, hook, d.state, index),
 		JobID:   d.jobID,
 		State:   d.state,
 		Batch:   batch,
