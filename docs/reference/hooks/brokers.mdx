@@ -61,3 +61,25 @@ handlers:
 - **JetStream**: a stream must exist for the subject (`iamigrate.>` for the example above), or the publish fails saying so. Each message is sent with `Nats-Msg-Id` set to the event ID, so **the stream deduplicates a redelivered event** within its duplicate window (two minutes by default). The call succeeds once the stream has acknowledged the message.
 - **Authentication**: a token from the environment or a file, a credentials (JWT and NKey) file, or an NKey seed file. The connection is made at the first message, so a server that is down when a run starts doesn't stop it.
 - **Headers** carry `X-Iamigrate-Hook`, `X-Iamigrate-Event-Id` and `X-Iamigrate-Job-Id`, and `Content-Type`. CloudEvents binary mode follows the NATS protocol binding: `ce-` prefixed headers.
+
+## RabbitMQ (AMQP 0-9-1)
+
+```yaml
+handlers:
+  bus:
+    amqp:
+      url_env: AMQP_URL                # amqp:// or amqps://user:password@host/vhost; or url_file
+      exchange: iamigrate              # "" is the default exchange, which routes by queue name
+      routing_key: "{hook}"            # the default; {hook} is the hook point
+      mandatory: true                  # the default: a message no queue takes is a failure
+      ca_file: /etc/ssl/rabbitmq-ca.pem   # for an amqps URL with a private CA
+      format: cloudevents
+      mode: binary
+      max_message_bytes: 900000        # larger batches are split (default 900000)
+      timeout: 30s                     # per message (default 30s)
+```
+
+- **Publisher confirms**: a call succeeds only once the broker has confirmed the message. A `nack` is a failure, and so is a message no queue is bound for (`mandatory`, on by default), instead of a message silently dropped: declare and bind the queues consumers read before the job runs.
+- **`message_id` is the event ID**, `type` the hook, and the message is persistent. RabbitMQ doesn't deduplicate: a consumer deduplicates on `message_id`. The routing key is the hook name by default (`import.user.result`), so a queue bound to `import.user.#` or `#` on a topic exchange picks what it needs.
+- **The URL holds the credentials**, so it comes from the environment or a file, and is never put in an error. The connection is made at the first message, and made again after it breaks.
+- **Headers** carry `hook`, `event_id` and `job_id`. CloudEvents binary mode uses `cloudEvents:`-prefixed headers (`cloudEvents:specversion`, `cloudEvents:id`, ...), the names the AMQP protocol binding gives its application properties, with the content type in `content_type`.
