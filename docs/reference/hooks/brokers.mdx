@@ -1,0 +1,41 @@
+---
+title: Message brokers
+description: Publish notify events to Kafka, NATS, RabbitMQ, the cloud queues and event buses, one way.
+---
+
+A broker handler publishes [notify events](../events/) to a message broker, for the systems that pick up a migration's follow-ups downstream: the `password_reset`, `reenrollment` and `recovery_code_regen` of each user in `import.user.result`, a job that finished, an import that completed. Each is a **publish-only** handler kind of `hooks.yaml`, with the rules in [Publish-only handlers](../#publish-only-handlers): notify events only (a veto or decide event, or a strategy, needs an answer a broker can't give), the same `format`, `mode` and `batch_size` keys, the event ID as message ID or deduplication key wherever the broker has one, batches split to fit its maximum message size, and never a password hash or an MFA secret.
+
+```yaml
+handlers:
+  bus:
+    kafka: {brokers: [kafka:9092], topic: iamigrate.events}
+events:
+  import.user.result: {handler: bus, filter: {follow_ups: password_reset}, delivery: durable}
+  job.done: {handler: bus}
+```
+
+A [`filter`](../#filter) narrows `import.user.result` to the users a consumer cares about, and [`delivery: durable`](../#durable-delivery) keeps a message on the job until the broker has accepted it, so a broker that is down for a while loses nothing. Credentials come from the environment or a file, never from `hooks.yaml`.
+
+## Apache Kafka
+
+```yaml
+handlers:
+  bus:
+    kafka:
+      brokers: [kafka-1:9092, kafka-2:9092]   # required, host:port
+      topic: iamigrate.events                 # required
+      tls: {}                                 # encrypt; {ca_file: /etc/ssl/kafka-ca.pem} adds a CA
+      sasl:
+        mechanism: scram-sha-512              # plain, scram-sha-256 or scram-sha-512
+        username: iamigrate
+        password_env: KAFKA_PASSWORD          # or password_file
+      format: iamigrate                       # or cloudevents (structured, or mode: binary)
+      max_message_bytes: 900000               # larger batches are split (default 900000)
+      timeout: 30s                            # per message (default 30s)
+```
+
+- **Idempotent producer**, waiting for every in-sync replica to have a message before the call succeeds, so a retried send is not a duplicate.
+- **The message key is the job ID**, so one job's events go to one partition, in order. A standalone command, which has no job, sends no key.
+- **Headers** carry `hook`, `event_id` and `job_id` (and `content-type`). Kafka has no message ID: consumers deduplicate on `event_id`.
+- **CloudEvents binary mode** follows the Kafka protocol binding: the data is the value, and the attributes are `ce_`-prefixed headers (`ce_specversion`, `ce_id`, `ce_type`, `ce_source`, ...) next to `content-type`.
+- **SASL** without `tls` would send the password in the clear and is refused, unless `allow_plaintext_auth: true` for a broker on the local network.

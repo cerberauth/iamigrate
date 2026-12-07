@@ -173,7 +173,9 @@ func Run(t *testing.T, h Harness) {
 	if h.MaxSize > 0 {
 		t.Run("splits a batch over the maximum message size", func(t *testing.T) {
 			handler, received := h.New(t, hooks.PublishConfig{})
-			env := envelope(hooks.ImportUserResult, 2000)
+			// about three times what fits: each item is under 100 bytes
+			n := max(2000, 3*h.MaxSize/80)
+			env := envelope(hooks.ImportUserResult, n)
 			_, err := handler.Call(context.Background(), env)
 			require.NoError(t, err)
 			got := received()
@@ -188,7 +190,7 @@ func Run(t *testing.T, h Harness) {
 					seen[it.(map[string]any)["source_id"].(string)] = true
 				}
 			}
-			require.Len(t, seen, 2000, "every user goes out exactly once")
+			require.Len(t, seen, n, "every user goes out exactly once")
 			require.Len(t, ids, len(got), "every part has its own ID")
 			require.True(t, ids[env.EventID], "the first part keeps the event ID")
 		})
