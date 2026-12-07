@@ -364,7 +364,7 @@ func (c Connectors) importUsers(ctx context.Context, j *Job) error {
 	if m.ConnectionID, err = lifecycle.ImportBefore(ctx, tc.Name(), m.ConnectionID, upsert); err != nil {
 		return err
 	}
-	opts := connector.ImportOptions{ConnectionID: m.ConnectionID, Upsert: upsert}
+	opts := connector.ImportOptions{ConnectionID: m.ConnectionID, Upsert: upsert, Merge: importprep.Merge(m)}
 
 	path, err := usersPath(j)
 	if err != nil {
@@ -386,6 +386,10 @@ func (c Connectors) importUsers(ctx context.Context, j *Job) error {
 
 	report, err := tc.Import(ctx, r, m, opts)
 	if err != nil {
+		return err
+	}
+	users := func() (*cmf.Reader, func(), error) { return openUsers(j) }
+	if err := importprep.ResolveConflicts(ctx, m, tc, &report, opts, users); err != nil {
 		return err
 	}
 	importprep.Conflicts(m, tc, &report)

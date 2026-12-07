@@ -140,9 +140,20 @@ func TestConflicts(t *testing.T) {
 	require.False(t, importprep.Upsert(mapping.Mapping{Conflict: &mapping.Conflict{OnDuplicate: "skip"}}, false))
 }
 
+// readOnlyTarget is a target that can't update the users it has.
+type readOnlyTarget struct{ connector.TargetConnector }
+
+func (readOnlyTarget) Name() string                         { return "readonly" }
+func (readOnlyTarget) Capabilities() connector.Capabilities { return connector.Capabilities{} }
+
 func TestCheckRejectsWhatTheTargetCantDo(t *testing.T) {
-	err := importprep.Check(mapping.Mapping{Conflict: &mapping.Conflict{OnDuplicate: "upsert"}}, &kratos.Connector{})
-	require.ErrorContains(t, err, "kratos can't update an existing user")
+	err := importprep.Check(mapping.Mapping{Conflict: &mapping.Conflict{OnDuplicate: "upsert"}}, readOnlyTarget{})
+	require.ErrorContains(t, err, "readonly can't update an existing user")
+	err = importprep.Check(mapping.Mapping{Conflict: &mapping.Conflict{OnDuplicate: "merge"}}, readOnlyTarget{})
+	require.ErrorContains(t, err, "readonly can't merge into an existing user")
+	err = importprep.Check(mapping.Mapping{Strategies: map[string]mapping.StrategyRef{"import.conflict": {Handler: "h"}}}, readOnlyTarget{})
+	require.ErrorContains(t, err, "readonly can't show the user it already has")
+	require.NoError(t, importprep.Check(mapping.Mapping{Conflict: &mapping.Conflict{OnDuplicate: "merge"}}, &kratos.Connector{}), "kratos updates the users it has")
 	err = importprep.Check(mapping.Mapping{Metadata: []mapping.MetadataRoute{{Key: "k", From: "user_metadata", Destination: "traits.email"}}}, &kratos.Connector{})
 	require.ErrorContains(t, err, "identifier trait")
 	require.NoError(t, importprep.Check(mapping.Mapping{Metadata: []mapping.MetadataRoute{{Key: "k", From: "user_metadata", Destination: "drop"}}}, &kratos.Connector{}))

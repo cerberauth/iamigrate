@@ -432,3 +432,70 @@ func TestLiveKeycloakExportRecord(t *testing.T) {
 	kept := fixture.AnswerKey{Entries: key.Entries[1:]}
 	loginAll(t, admin.baseURL, dest, kept)
 }
+
+// TestLiveKeycloakUpsertAndMerge imports fixture users into a realm, then
+// imports them again with Upsert and with Merge, and logs in as every user
+// (the password, and the TOTP code where enrolled) after each: an upsert
+// replaces the credentials with the incoming ones through partialImport, and
+// a merge whose incoming users carry none keeps the ones the users have.
+func TestLiveKeycloakUpsertAndMerge(t *testing.T) {
+	admin := newLiveAdmin(t)
+	ctx := context.Background()
+
+	users, key := generateFixture(t, []fixture.IdentifierSpec{{fixture.IdentifierEmail, fixture.IdentifierUsername}})
+	realm := admin.setupRealm(t)
+	target := keycloak.New(admin.client(realm))
+	importUsers(t, target, users)
+	loginAll(t, admin.baseURL, realm, key)
+
+	// rewrite returns the users after change
+	rewrite := func(change func(*cmf.User)) []byte {
+		var out bytes.Buffer
+		w := cmf.NewWriter(&out)
+		r := readerOf(t, users)
+		for {
+			u, err := r.ReadUser()
+			if err == io.EOF {
+				break
+			}
+			require.NoError(t, err)
+			change(&u)
+			require.NoError(t, w.WriteUser(u))
+		}
+		require.NoError(t, w.Close())
+		return out.Bytes()
+	}
+
+	report, err := target.Import(ctx, readerOf(t, users), mapping.Mapping{}, connector.ImportOptions{})
+	require.NoError(t, err)
+	require.Len(t, report.Failed, len(key.Entries), "without Upsert or Merge a second import fails every user")
+	require.True(t, target.IsConflict(report.Failed[0]))
+
+	// merge, the incoming users carrying no credentials: the realm's are kept
+	merged := rewrite(func(u *cmf.User) { u.Password, u.MFAFactors = nil, nil; u.Profile.GivenName = "Merged" })
+	report, err = target.Import(ctx, readerOf(t, merged), mapping.Mapping{}, connector.ImportOptions{Merge: true})
+	require.NoError(t, err)
+	require.Empty(t, report.Failed, "%+v", report.Failed)
+	require.Len(t, report.Merged, len(key.Entries))
+	loginAll(t, admin.baseURL, realm, key)
+	var found []struct {
+		FirstName string `json:"firstName"`
+	}
+	admin.do(t, http.MethodGet, "/admin/realms/"+realm+"/users?max=100", nil, &found)
+	require.Len(t, found, len(key.Entries))
+	for _, u := range found {
+		require.Equal(t, "Merged", u.FirstName)
+	}
+
+	// upsert: the credentials are replaced by the incoming ones, which still log in
+	upserted := rewrite(func(u *cmf.User) { u.Profile.GivenName = "Replaced" })
+	report, err = target.Import(ctx, readerOf(t, upserted), mapping.Mapping{}, connector.ImportOptions{Upsert: true})
+	require.NoError(t, err)
+	require.Empty(t, report.Failed, "%+v", report.Failed)
+	require.Len(t, report.Upserted, len(key.Entries))
+	loginAll(t, admin.baseURL, realm, key)
+	admin.do(t, http.MethodGet, "/admin/realms/"+realm+"/users?max=100", nil, &found)
+	for _, u := range found {
+		require.Equal(t, "Replaced", u.FirstName)
+	}
+}

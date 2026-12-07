@@ -246,6 +246,10 @@ func Conflicts(m mapping.Mapping, target connector.TargetConnector, report *conn
 	if m.Conflict == nil || m.Conflict.OnDuplicate != mapping.OnDuplicateSkip || !ok {
 		return
 	}
+	if m.Strategies[strategy.ImportConflict].Handler != "" {
+		// the handler decides what becomes of each conflict (ResolveConflicts)
+		return
+	}
 	failed := report.Failed[:0:0]
 	for _, e := range report.Failed {
 		if cd.IsConflict(e) {
@@ -258,7 +262,12 @@ func Conflicts(m mapping.Mapping, target connector.TargetConnector, report *conn
 }
 
 // Upsert returns the import's Upsert option under m's conflict section:
-// upsert turns it on, otherwise flag (--upsert) decides.
+// upsert turns it on, otherwise flag (--upsert) decides. (merge is Merge.)
 func Upsert(m mapping.Mapping, flag bool) bool {
 	return flag || (m.Conflict != nil && m.Conflict.OnDuplicate == mapping.OnDuplicateUpsert)
+}
+
+// Merge returns the import's Merge option under m's conflict section.
+func Merge(m mapping.Mapping) bool {
+	return m.Conflict != nil && m.Conflict.OnDuplicate == mapping.OnDuplicateMerge
 }

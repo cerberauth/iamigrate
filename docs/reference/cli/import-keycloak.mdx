@@ -31,6 +31,7 @@ iamigrate import keycloak --in users.cmf.jsonl.gz \
 | `--auth-realm` | Realm the admin user or client authenticates in (or `$KEYCLOAK_AUTH_REALM`; default: `--realm`) |
 | `--username` / `--password` | Admin credentials, for the password grant (or `$KEYCLOAK_USERNAME`/`$KEYCLOAK_PASSWORD`) |
 | `--client-id` / `--client-secret` | A service-account client's credentials, for the `client_credentials` grant (or `$KEYCLOAK_CLIENT_ID`/`$KEYCLOAK_CLIENT_SECRET`); also the client ID `--username` authenticates as (default `admin-cli`) |
+| `--upsert` | Replace users that already exist with the incoming ones instead of failing them (see [`conflict`](../../mapping/#conflict) for what that and `merge` do) |
 | `--report` | `import-report.json` output path (default: alongside `--in`) |
 | `--mapping` | `mapping.yaml` path: its `target_fields`, `metadata`, `conflict`, `transforms` and import strategies (optional; see [`mapping.yaml`](../../mapping/)) |
 | `--hooks` | `hooks.yaml` path: the [hooks](../../hooks/) this command fires (optional) |

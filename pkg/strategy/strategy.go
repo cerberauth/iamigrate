@@ -36,6 +36,7 @@ const (
 	VerifyCompare    = "verify.compare"
 	IdentityPrimary  = "identity.primary"
 	MetadataPlace    = "metadata.place"
+	ImportConflict   = "import.conflict"
 )
 
 // Built-in alternatives of identity.primary: which kind of identifier is
@@ -73,12 +74,7 @@ var configurable = map[string][]string{
 	VerifyCompare:    nil,
 	IdentityPrimary:  {PrimaryEmailFirst, PrimaryUsernameFirst, PrimaryPhoneFirst},
 	MetadataPlace:    nil,
-}
-
-// planned are strategy points designed but not built yet, so naming one
-// says so rather than that it doesn't exist.
-var planned = map[string]string{
-	"import.conflict": "per-user conflict decisions aren't supported yet: use the conflict section's on_duplicate",
+	ImportConflict:   nil,
 }
 
 // Check checks m's `strategies`, `metadata` and `conflict` sections
@@ -88,9 +84,6 @@ func Check(m mapping.Mapping) error {
 		ref := m.Strategies[name]
 		builtins, ok := configurable[name]
 		if !ok {
-			if why, ok := planned[name]; ok {
-				return fmt.Errorf("mapping: strategies: %s: %s", name, why)
-			}
 			if hooks.IsStrategy(name) {
 				return fmt.Errorf("mapping: strategies: %s isn't configured here (see the ids and transforms sections)", name)
 			}
@@ -117,9 +110,9 @@ func Check(m mapping.Mapping) error {
 	}
 	if c := m.Conflict; c != nil {
 		switch c.OnDuplicate {
-		case mapping.OnDuplicateFail, mapping.OnDuplicateSkip, mapping.OnDuplicateUpsert:
+		case mapping.OnDuplicateFail, mapping.OnDuplicateSkip, mapping.OnDuplicateUpsert, mapping.OnDuplicateMerge:
 		default:
-			return fmt.Errorf("mapping: conflict: on_duplicate must be fail, skip or upsert, got %q", c.OnDuplicate)
+			return fmt.Errorf("mapping: conflict: on_duplicate must be fail, skip, upsert or merge, got %q", c.OnDuplicate)
 		}
 	}
 	return nil

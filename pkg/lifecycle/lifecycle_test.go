@@ -140,6 +140,25 @@ func TestImportAfterSendsUserResultsInBatchesThenTheReport(t *testing.T) {
 	require.Equal(t, "import.after", (*got)[2]["hook"])
 }
 
+func TestImportAfterReportsUpsertedAndMergedUsersAsSuch(t *testing.T) {
+	ctx, got := receive(t, nil)
+	report := connector.ImportReport{
+		Succeeded: []string{"a", "b", "c"},
+		Upserted:  []string{"b"},
+		Merged:    []string{"c"},
+		TargetIDs: map[string]string{"a": "t-a", "b": "t-b", "c": "t-c"},
+	}
+	require.NoError(t, lifecycle.ImportAfter(ctx, report))
+	outcome := map[string]any{}
+	for _, call := range (*got)[:2] {
+		for _, it := range call["data"].(map[string]any)["items"].([]any) {
+			m := it.(map[string]any)
+			outcome[m["source_id"].(string)] = m["outcome"]
+		}
+	}
+	require.Equal(t, map[string]any{"a": "succeeded", "b": "upserted", "c": "merged"}, outcome)
+}
+
 func TestVerifyAfterDecides(t *testing.T) {
 	ctx, _ := receive(t, map[string]string{"verify.after": `{"fail": false}`})
 	fail, err := lifecycle.VerifyAfter(ctx, connector.DiffReport{MissingInTarget: []string{"a"}}, true)

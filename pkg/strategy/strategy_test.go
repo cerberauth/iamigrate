@@ -19,7 +19,7 @@ func TestCheck(t *testing.T) {
 		"needs a handler":                   {Strategies: map[string]mapping.StrategyRef{"import.user": {}}},
 		`import.user: unknown strategy "x"`: {Strategies: map[string]mapping.StrategyRef{"import.user": {Strategy: "x"}}},
 		"from must be":                      {Metadata: []mapping.MetadataRoute{{Key: "k", From: "metadata", Destination: "drop"}}},
-		"on_duplicate must be":              {Conflict: &mapping.Conflict{OnDuplicate: "merge"}},
+		"on_duplicate must be":              {Conflict: &mapping.Conflict{OnDuplicate: "explode"}},
 	} {
 		require.ErrorContains(t, strategy.Check(m), want)
 	}
@@ -126,10 +126,9 @@ func TestValidator(t *testing.T) {
 	require.Nil(t, ps)
 }
 
-func TestCheckExplainsPlannedStrategies(t *testing.T) {
+func TestCheckExplainsStrategiesConfiguredElsewhere(t *testing.T) {
 	for name, want := range map[string]string{
-		"import.conflict": "use the conflict section's on_duplicate",
-		"map.field":       "see the ids and transforms sections",
+		"map.field": "see the ids and transforms sections",
 	} {
 		err := strategy.Check(mapping.Mapping{Strategies: map[string]mapping.StrategyRef{name: {Handler: "h"}}})
 		require.ErrorContains(t, err, want, name)

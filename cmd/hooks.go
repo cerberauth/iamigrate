@@ -156,6 +156,17 @@ func conflicts(m mapping.Mapping, target string, report *connector.ImportReport)
 	return nil
 }
 
+// resolveConflicts settles the users the target already had after an
+// import: the import.conflict handler's decisions, then the mapping's
+// conflict.on_duplicate. in is the CMF users file the import read.
+func resolveConflicts(ctx context.Context, m mapping.Mapping, target connector.TargetConnector, report *connector.ImportReport, opts connector.ImportOptions, in string) error {
+	users := func() (*cmf.Reader, func(), error) { return openReader(in) }
+	if err := importprep.ResolveConflicts(ctx, m, target, report, opts, users); err != nil {
+		return err
+	}
+	return conflicts(m, target.Name(), report)
+}
+
 // checkImportMapping checks m suits the target an import command runs
 // against, before anything is sent (an upsert it can't do, say).
 func checkImportMapping(m mapping.Mapping, target string) error {

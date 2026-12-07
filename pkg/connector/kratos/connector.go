@@ -67,6 +67,10 @@ func (*Connector) Capabilities() connector.Capabilities {
 		MFATypes:       []cmf.MFAType{cmf.MFATOTP, cmf.MFARecoveryCodes},
 		SupportsOrgs:   false,
 		SupportsRoles:  false,
+		// A user it already has is updated through the Admin API, replaced
+		// or merged (see update).
+		SupportsUpsert: true,
+		SupportsMerge:  true,
 		// Kratos (v1.3) rejects an "id" in the identity it creates.
 		SupportsCustomID: false,
 		// All three traits are set; the identity schema decides which logs in.
@@ -265,10 +269,26 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 			}
 			var created identity
 			if _, err := c.Client.doJSON(ctx, http.MethodPost, "/admin/identities", bodies[i], &created); err != nil {
-				report.Failed = append(report.Failed, connector.ImportError{
-					SourceID: source, Code: requestErrorCode, Message: err.Error(),
-				})
-				continue
+				if !isConflictError(err) || (!opts.Upsert && !opts.Merge) {
+					report.Failed = append(report.Failed, connector.ImportError{
+						SourceID: source, Code: requestErrorCode, Message: err.Error(),
+					})
+					continue
+				}
+				// The identity exists: update it instead, replacing or merging.
+				id, uerr := c.update(ctx, bodies[i], opts.Merge)
+				if uerr != nil {
+					report.Failed = append(report.Failed, connector.ImportError{
+						SourceID: source, Code: requestErrorCode, Message: uerr.Error(),
+					})
+					continue
+				}
+				created.ID = id
+				if opts.Merge {
+					report.Merged = append(report.Merged, source)
+				} else {
+					report.Upserted = append(report.Upserted, source)
+				}
 			}
 
 			report.Succeeded = append(report.Succeeded, source)

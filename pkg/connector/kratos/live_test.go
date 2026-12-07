@@ -240,3 +240,113 @@ func (c *kratosLoginClient) initFlow(ctx context.Context) (string, error) {
 	}
 	return out.ID, nil
 }
+
+// TestLiveKratosUpsertAndMerge imports fixture users, then imports them again
+// with Merge and with Upsert, against a disposable Kratos, and logs in as
+// every user with their original password after each: the update neither
+// loses a password (merge, whose incoming users carry none) nor breaks one
+// (upsert, which sets the incoming hash). Same env vars as TestLiveKratosLogin.
+func TestLiveKratosUpsertAndMerge(t *testing.T) {
+	adminURL := os.Getenv("KRATOS_ADMIN_URL")
+	publicURL := os.Getenv("KRATOS_PUBLIC_URL")
+	if adminURL == "" || publicURL == "" {
+		t.Skip("skipping live Kratos integration test: KRATOS_ADMIN_URL/KRATOS_PUBLIC_URL not both set")
+	}
+	ctx := context.Background()
+
+	answerKeyPath := t.TempDir() + "/answer-key.json"
+	var buf bytes.Buffer
+	w := cmf.NewWriter(&buf)
+	_, err := fixture.New().Export(ctx, w, fixture.ExportOptions{
+		Count: 4, Hashes: []fixture.HashSpec{{Algorithm: cmf.AlgBcrypt, Params: map[string]string{"cost": "8"}}},
+		Seed: time.Now().UnixNano(), AnswerKeyPath: answerKeyPath,
+	})
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	keyBytes, err := os.ReadFile(answerKeyPath)
+	require.NoError(t, err)
+	var key fixture.AnswerKey
+	require.NoError(t, json.Unmarshal(keyBytes, &key))
+
+	var users []cmf.User
+	r, err := cmf.NewReader(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	for {
+		u, err := r.ReadUser()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		users = append(users, u)
+	}
+	// with returns the users as a reader, after change
+	with := func(change func(*cmf.User)) *cmf.Reader {
+		var b bytes.Buffer
+		wr := cmf.NewWriter(&b)
+		for _, u := range users {
+			u.UserMetadata = map[string]any{}
+			change(&u)
+			require.NoError(t, wr.WriteUser(u))
+		}
+		require.NoError(t, wr.Close())
+		rd, err := cmf.NewReader(&b)
+		require.NoError(t, err)
+		return rd
+	}
+
+	client := kratos.NewClient(adminURL)
+	target := kratos.New(client, "default")
+	loginClient := &kratosLoginClient{publicURL: publicURL}
+	loginAll := func(t *testing.T) {
+		for _, e := range key.Entries {
+			require.NoError(t, loginClient.login(ctx, e.Email, e.Password), e.SourceID)
+		}
+	}
+
+	report, err := target.Import(ctx, with(func(u *cmf.User) {}), mapping.Mapping{}, connector.ImportOptions{})
+	require.NoError(t, err)
+	require.Empty(t, report.Failed, "%+v", report.Failed)
+	loginAll(t)
+
+	// without Upsert or Merge a second import fails every user
+	report, err = target.Import(ctx, with(func(u *cmf.User) {}), mapping.Mapping{}, connector.ImportOptions{})
+	require.NoError(t, err)
+	require.Len(t, report.Failed, len(users))
+	require.True(t, target.IsConflict(report.Failed[0]))
+
+	// merge, the incoming users carrying no password: it is kept
+	report, err = target.Import(ctx, with(func(u *cmf.User) { u.Password = nil; u.UserMetadata = map[string]any{"plan": "merged"} }), mapping.Mapping{}, connector.ImportOptions{Merge: true})
+	require.NoError(t, err)
+	require.Empty(t, report.Failed, "%+v", report.Failed)
+	require.Len(t, report.Merged, len(users))
+	require.Empty(t, report.Upserted)
+	require.Len(t, report.Succeeded, len(users))
+	loginAll(t)
+	for _, id := range report.TargetIDs {
+		var ident struct {
+			MetadataPublic map[string]any `json:"metadata_public"`
+		}
+		resp, err := http.Get(adminURL + "/admin/identities/" + id)
+		require.NoError(t, err)
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&ident))
+		resp.Body.Close()
+		require.Equal(t, "merged", ident.MetadataPublic["plan"])
+	}
+
+	// upsert: the incoming hash is set and still verifies, the metadata is replaced
+	report, err = target.Import(ctx, with(func(u *cmf.User) { u.UserMetadata = map[string]any{"plan": "replaced"} }), mapping.Mapping{}, connector.ImportOptions{Upsert: true})
+	require.NoError(t, err)
+	require.Empty(t, report.Failed, "%+v", report.Failed)
+	require.Len(t, report.Upserted, len(users))
+	loginAll(t)
+	for _, id := range report.TargetIDs {
+		var ident struct {
+			MetadataPublic map[string]any `json:"metadata_public"`
+		}
+		resp, err := http.Get(adminURL + "/admin/identities/" + id)
+		require.NoError(t, err)
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&ident))
+		resp.Body.Close()
+		require.Equal(t, map[string]any{"plan": "replaced"}, ident.MetadataPublic)
+	}
+}

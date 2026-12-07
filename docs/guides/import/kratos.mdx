@@ -203,7 +203,7 @@ Identities are created one request at a time, so large imports take a while. The
   The command exits with status `0` even when users fail. Always check the report, for example with `jq '.failed | length' fixtures/import-report.json`, especially in scripts.
 </Aside>
 
-The import can't be re-run over the same users: Kratos rejects an identity whose email already exists with `409 Conflict`. To retry, delete the identities first (see [Clean up the rehearsal](#clean-up-the-rehearsal)), or re-import only the users listed in `failed`.
+By default the import can't be re-run over the same users: Kratos rejects an identity whose email already exists with `409 Conflict`. To retry, either re-run with `--upsert`, which replaces the identities that already exist with the incoming users (or `conflict: {on_duplicate: merge}` in a [mapping](../../../reference/mapping/#conflict), which keeps what the incoming users don't say, passwords included), or delete the identities first (see [Clean up the rehearsal](#clean-up-the-rehearsal)), or re-import only the users listed in `failed`. The identities updated are listed under `upserted` or `merged` in the report.
 
 ## 7. Handle users that need follow-up
 
@@ -294,7 +294,7 @@ Once the rehearsal passes, repeat steps 3–8 with your real data:
 | --- | --- | --- |
 | `TRANSLATION_ERROR` … `not one of Kratos' supported import hashers` | The hash algorithm isn't `bcrypt` or `argon2` | Reset those users' passwords (see [Step 7](#7-handle-users-that-need-follow-up)) |
 | `TRANSLATION_ERROR` … `argon2 requires a full PHC string` or `only imports argon2id` | The argon2 hash has no PHC string, or it's argon2i/argon2d | Fix the export to produce `$argon2id$...` PHC strings |
-| `REQUEST_ERROR` with status `409` | An identity with this email already exists, often from an earlier run | Delete the existing identities, or leave those users out |
+| `REQUEST_ERROR` with status `409` | An identity with this email already exists, often from an earlier run | Re-run with `--upsert`, or use `merge`, to update them; or delete the existing identities, or leave those users out |
 | `REQUEST_ERROR` with status `400`, `unknown field "totp"` or `"lookup_secret"` | The user has a `totp` or `recovery_codes` factor | Remove those factors from the CMF record and re-import the user |
 | `REQUEST_ERROR` with status `400` mentioning a trait | The identity doesn't match the schema: a required trait is missing, or a `user_metadata` key isn't allowed | Adjust the schema, or the export's `user_metadata` |
 | `--admin-url (or $KRATOS_ADMIN_URL) is required` | No Admin API URL set | `export KRATOS_ADMIN_URL=http://127.0.0.1:4434` |

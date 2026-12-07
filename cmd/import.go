@@ -157,6 +157,7 @@ func newImportKratosCmd() *cobra.Command {
 		schemaID    string
 		adminURL    string
 		reportPath  string
+		upsert      bool
 	)
 
 	cmd := &cobra.Command{
@@ -197,16 +198,18 @@ func newImportKratosCmd() *cobra.Command {
 			if err := checkImportMapping(m, kratos.Name); err != nil {
 				return err
 			}
-			if _, err := lifecycle.ImportBefore(ctx, kratos.Name, "", false); err != nil {
+			upsert = importprep.Upsert(m, upsert)
+			if _, err := lifecycle.ImportBefore(ctx, kratos.Name, "", upsert); err != nil {
 				return err
 			}
-			report, err := target.Import(ctx, r, m, connector.ImportOptions{})
+			opts := connector.ImportOptions{Upsert: upsert, Merge: importprep.Merge(m)}
+			report, err := target.Import(ctx, r, m, opts)
 			bar.Done()
 			if err != nil {
 				return err
 			}
 
-			if err := conflicts(m, kratos.Name, &report); err != nil {
+			if err := resolveConflicts(ctx, m, target, &report, opts, in); err != nil {
 				return err
 			}
 			b, err := json.MarshalIndent(report, "", "  ")
@@ -227,6 +230,7 @@ func newImportKratosCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&in, "in", "", "CMF users.cmf.jsonl[.gz] path (gzip detected automatically)")
+	cmd.Flags().BoolVar(&upsert, "upsert", false, "replace identities that already exist with the incoming ones instead of failing them")
 	cmd.Flags().StringVar(&schemaID, "schema-id", "default", "Kratos identity schema ID to create identities against")
 	cmd.Flags().StringVar(&adminURL, "admin-url", "", "Kratos Admin API base URL (or $KRATOS_ADMIN_URL)")
 	cmd.Flags().StringVar(&reportPath, "report", "", "import-report.json output path (default: alongside --in)")
@@ -240,6 +244,7 @@ func newImportKeycloakCmd() *cobra.Command {
 		mappingPath string
 		in          string
 		reportPath  string
+		upsert      bool
 		auth        keycloakFlags
 	)
 
@@ -276,16 +281,19 @@ func newImportKeycloakCmd() *cobra.Command {
 			if err := checkImportMapping(m, keycloak.Name); err != nil {
 				return err
 			}
-			if _, err := lifecycle.ImportBefore(ctx, keycloak.Name, "", false); err != nil {
+			upsert = importprep.Upsert(m, upsert)
+			if _, err := lifecycle.ImportBefore(ctx, keycloak.Name, "", upsert); err != nil {
 				return err
 			}
-			report, err := keycloak.New(client).Import(ctx, r, m, connector.ImportOptions{})
+			target := keycloak.New(client)
+			opts := connector.ImportOptions{Upsert: upsert, Merge: importprep.Merge(m)}
+			report, err := target.Import(ctx, r, m, opts)
 			bar.Done()
 			if err != nil {
 				return err
 			}
 
-			if err := conflicts(m, keycloak.Name, &report); err != nil {
+			if err := resolveConflicts(ctx, m, target, &report, opts, in); err != nil {
 				return err
 			}
 			b, err := json.MarshalIndent(report, "", "  ")
@@ -307,6 +315,7 @@ func newImportKeycloakCmd() *cobra.Command {
 
 	cmd.Flags().StringVar(&in, "in", "", "CMF users.cmf.jsonl[.gz] path (gzip detected automatically)")
 	auth.register(cmd)
+	cmd.Flags().BoolVar(&upsert, "upsert", false, "replace users that already exist with the incoming ones instead of failing them")
 	cmd.Flags().StringVar(&reportPath, "report", "", "import-report.json output path (default: alongside --in)")
 	cmd.Flags().StringVar(&mappingPath, "mapping", "", "mapping.yaml path: its target_fields and transforms (optional)")
 	_ = cmd.MarkFlagRequired("in")
@@ -508,6 +517,12 @@ func printImportSummary(w io.Writer, report connector.ImportReport, reportPath s
 	sort.Strings(codes)
 	for _, code := range codes {
 		fmt.Fprintf(w, "  %d failed: %s\n", failedByCode[code], code)
+	}
+	if n := len(report.Upserted); n > 0 {
+		fmt.Fprintf(w, "  %d updated (replaced, already existed)\n", n)
+	}
+	if n := len(report.Merged); n > 0 {
+		fmt.Fprintf(w, "  %d updated (merged, already existed)\n", n)
 	}
 	if n := len(report.Skipped); n > 0 {
 		fmt.Fprintf(w, "  %d skipped (see the report)\n", n)

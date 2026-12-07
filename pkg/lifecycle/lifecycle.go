@@ -98,7 +98,7 @@ func ImportBefore(ctx context.Context, target, connectionID string, upsert bool)
 // UserResult is one user's outcome in import.user.result.
 type UserResult struct {
 	SourceID string `json:"source_id"`
-	Outcome  string `json:"outcome"` // succeeded | failed
+	Outcome  string `json:"outcome"` // succeeded | upserted | merged | failed
 	TargetID string `json:"target_id,omitempty"`
 	Code     string `json:"code,omitempty"`
 	Message  string `json:"message,omitempty"`
@@ -137,9 +137,20 @@ func userResults(r connector.ImportReport) []any {
 	for _, f := range follow {
 		sort.Strings(f)
 	}
+	updated := map[string]string{}
+	for _, id := range r.Upserted {
+		updated[id] = "upserted"
+	}
+	for _, id := range r.Merged {
+		updated[id] = "merged"
+	}
 	out := make([]any, 0, len(r.Succeeded)+len(r.Failed))
 	for _, id := range r.Succeeded {
-		out = append(out, UserResult{SourceID: id, Outcome: "succeeded", TargetID: r.TargetIDs[id], FollowUps: follow[id]})
+		outcome := "succeeded"
+		if o, ok := updated[id]; ok {
+			outcome = o
+		}
+		out = append(out, UserResult{SourceID: id, Outcome: outcome, TargetID: r.TargetIDs[id], FollowUps: follow[id]})
 	}
 	for _, e := range r.Failed {
 		out = append(out, UserResult{SourceID: e.SourceID, Outcome: "failed", Code: e.Code, Message: e.Message, FollowUps: follow[e.SourceID]})

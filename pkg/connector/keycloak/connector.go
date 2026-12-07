@@ -73,6 +73,10 @@ func (*Connector) Capabilities() connector.Capabilities {
 		MFATypes:       []cmf.MFAType{cmf.MFATOTP},
 		SupportsOrgs:   false,
 		SupportsRoles:  false,
+		// A user it already has is updated through the Admin API, replaced
+		// or merged (see update).
+		SupportsUpsert: true,
+		SupportsMerge:  true,
 		// POST /users ignores the "id" it's given and generates one.
 		SupportsCustomID: false,
 		// Any of them can be the Keycloak username.
@@ -88,12 +92,14 @@ const maxAttributeNameLen = 255
 const (
 	attrFirstName = "firstName"
 	attrLastName  = "lastName"
+	attrUsername  = "username"
+	attrEmail     = "email"
 )
 
 // profileAttributes are the user fields Keycloak keeps in its own
 // columns: an attribute with one of these names is dropped silently
 // instead of being stored.
-var profileAttributes = []string{"username", "email", attrFirstName, attrLastName}
+var profileAttributes = []string{attrUsername, attrEmail, attrFirstName, attrLastName}
 
 // ValidateUser applies Keycloak's user attribute rules to u, offline,
 // beyond the hash algorithm/MFA type checks Capabilities already covers:
@@ -274,10 +280,26 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 				return report, err
 			}
 			h, err := c.Client.do(ctx, http.MethodPost, c.Client.adminPath("/users"), bodies[i], nil)
+			var targetID string
+			if err != nil && isConflictError(err) && (opts.Upsert || opts.Merge) {
+				// The user exists: update it instead, replacing or merging.
+				id, uerr := c.update(ctx, bodies[i], opts.Merge)
+				if uerr != nil {
+					report.Failed = append(report.Failed, connector.ImportError{
+						SourceID: source, Code: "REQUEST_ERROR", Message: uerr.Error(),
+					})
+					continue
+				}
+				targetID, err = id, nil
+				if opts.Merge {
+					report.Merged = append(report.Merged, source)
+				} else {
+					report.Upserted = append(report.Upserted, source)
+				}
+			}
 			if err != nil {
 				code := "REQUEST_ERROR"
-				var apiErr *APIError
-				if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusConflict {
+				if isConflictError(err) {
 					code = UserExistsCode
 				}
 				report.Failed = append(report.Failed, connector.ImportError{
@@ -290,7 +312,10 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 			// Keycloak generates the user's ID, and names it only in the
 			// Location of the new user.
 			if loc := h.Get("Location"); loc != "" {
-				report.SetTargetID(source, path.Base(loc))
+				targetID = path.Base(loc)
+			}
+			if targetID != "" {
+				report.SetTargetID(source, targetID)
 			}
 			flags := allFlags[i]
 			if flags.requiresPasswordReset {

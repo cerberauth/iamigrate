@@ -72,6 +72,7 @@ var strategies = map[string]bool{
 	"verify.compare":     true,
 	"identity.primary":   true,
 	"metadata.place":     true,
+	"import.conflict":    true,
 }
 
 // IsEvent reports whether name is an event hook point.
