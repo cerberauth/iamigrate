@@ -69,7 +69,10 @@ const (
 // under a changed hooks file. Successful calls aren't recorded: there could
 // be one per batch of users.
 type Result struct {
-	Hook    string    `json:"hook"`
+	Hook string `json:"hook"`
+	// Handler names the handler of an event with several, so the Result
+	// of one can be told from the others'; empty otherwise.
+	Handler string    `json:"handler,omitempty"`
 	EventID string    `json:"event_id"`
 	State   string    `json:"state,omitempty"`
 	Outcome Outcome   `json:"outcome"`

@@ -44,6 +44,12 @@ var events = map[string]eventKind{
 	VerifyAfter:      decide,
 }
 
+// filterFields are the fields of a per-user notify event's items a Ref's
+// Filter can match on.
+var filterFields = map[string][]string{
+	ImportUserResult: {"source_id", "outcome", "target_id", "code", "follow_ups"},
+}
+
 // Strategy hook points, configured in mapping.yaml, which names the
 // handler (declared in hooks.yaml) a strategy is delegated to.
 var strategies = map[string]bool{

@@ -13,6 +13,8 @@ Events are configured under `events` in `hooks.yaml` (see [Hooks](../)). Each is
 
 A veto is recorded on the job as `vetoed`.
 
+An event can be given [several handlers](../#several-handlers-per-event): a notify event calls all of them, a veto event needs all of them to allow, and a decide event takes just one.
+
 ## Job events
 
 Fired by a job only ([`job`](../../cli/job/), [`serve`](../../cli/serve/)), never by a standalone command.

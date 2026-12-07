@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -41,13 +43,80 @@ const (
 type Ref struct {
 	Handler   string    `yaml:"handler"`
 	OnFailure OnFailure `yaml:"on_failure,omitempty"`
+	// Filter keeps only the items of a per-user notify event whose fields
+	// match: every key must, and a key matches when the item's value (any
+	// element of it, for a list) is one of the listed ones.
+	Filter Filter `yaml:"filter,omitempty"`
+}
+
+// Filter maps an item's field to the values it may have.
+type Filter map[string]FilterValues
+
+// FilterValues is one scalar or a list of them in hooks.yaml.
+type FilterValues []string
+
+// UnmarshalYAML accepts a scalar or a list of scalars.
+func (v *FilterValues) UnmarshalYAML(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		*v = FilterValues{n.Value}
+		return nil
+	case yaml.SequenceNode:
+		out := make(FilterValues, 0, len(n.Content))
+		for _, c := range n.Content {
+			if c.Kind != yaml.ScalarNode {
+				return fmt.Errorf("line %d: filter values must be scalars", c.Line)
+			}
+			out = append(out, c.Value)
+		}
+		*v = out
+		return nil
+	}
+	return fmt.Errorf("line %d: a filter value is a scalar or a list of scalars", n.Line)
+}
+
+// Refs are the references an event is configured with: one, or a list.
+type Refs []Ref
+
+// UnmarshalYAML accepts a reference or a list of references, rejecting
+// unknown keys in either, like the file's own decoder does.
+func (r *Refs) UnmarshalYAML(n *yaml.Node) error {
+	strict := func(v any) error {
+		b, err := yaml.Marshal(n)
+		if err != nil {
+			return err
+		}
+		dec := yaml.NewDecoder(bytes.NewReader(b))
+		dec.KnownFields(true)
+		return dec.Decode(v)
+	}
+	switch n.Kind {
+	case yaml.MappingNode:
+		var one Ref
+		if err := strict(&one); err != nil {
+			return err
+		}
+		*r = Refs{one}
+	case yaml.SequenceNode:
+		var many []Ref
+		if err := strict(&many); err != nil {
+			return err
+		}
+		if len(many) == 0 {
+			return fmt.Errorf("line %d: an empty list of handlers", n.Line)
+		}
+		*r = many
+	default:
+		return fmt.Errorf("line %d: an event is a handler reference or a list of them", n.Line)
+	}
+	return nil
 }
 
 // Config is the parsed form of hooks.yaml.
 type Config struct {
 	Version  int                      `yaml:"version"`
 	Handlers map[string]HandlerConfig `yaml:"handlers"`
-	Events   map[string]Ref           `yaml:"events,omitempty"`
+	Events   map[string]Refs          `yaml:"events,omitempty"`
 
 	// fingerprint is the sha256 of the file, so a job can tell it is
 	// resumed under different hooks than it started with.
@@ -134,8 +203,53 @@ func (c *Config) validate() error {
 		if !IsEvent(name) {
 			return fmt.Errorf("events: unknown event %q", name)
 		}
-		if err := c.CheckRef(c.Events[name]); err != nil {
+		if err := c.checkEvent(name, c.Events[name]); err != nil {
 			return fmt.Errorf("events: %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// checkEvent checks the references of one event: each on its own, then that
+// a decide event has exactly one, since several handlers would each answer
+// it, and that none is listed twice, since their event IDs tell them apart
+// by handler.
+func (c *Config) checkEvent(hook string, refs Refs) error {
+	if events[hook] == decide && len(refs) > 1 {
+		return errors.New("a decide event takes exactly one handler, since its answer is interpreted by the step")
+	}
+	seen := map[string]bool{}
+	for _, ref := range refs {
+		if err := c.CheckRef(ref); err != nil {
+			return err
+		}
+		if seen[ref.Handler] {
+			return fmt.Errorf("handler %q is listed twice", ref.Handler)
+		}
+		seen[ref.Handler] = true
+		if err := checkFilter(hook, ref.Filter); err != nil {
+			return fmt.Errorf("handler %q: %w", ref.Handler, err)
+		}
+	}
+	return nil
+}
+
+// checkFilter reports a filter on an event whose calls aren't per-user, or
+// on a field the event's items don't have.
+func checkFilter(hook string, f Filter) error {
+	if len(f) == 0 {
+		return nil
+	}
+	fields, ok := filterFields[hook]
+	if !ok {
+		return fmt.Errorf("filter is only for per-user events (%s)", strings.Join(sortedKeys(filterFields), ", "))
+	}
+	for _, k := range sortedKeys(f) {
+		if !slices.Contains(fields, k) {
+			return fmt.Errorf("filter: %s items have no field %q (have %s)", hook, k, strings.Join(fields, ", "))
+		}
+		if len(f[k]) == 0 {
+			return fmt.Errorf("filter: %q has no value", k)
 		}
 	}
 	return nil
@@ -204,4 +318,54 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// apply returns the items f keeps, all of them for an empty f.
+func (f Filter) apply(items []any) ([]any, error) {
+	if len(f) == 0 {
+		return items, nil
+	}
+	out := make([]any, 0, len(items))
+	for _, it := range items {
+		ok, err := f.matches(it)
+		if err != nil {
+			return nil, fmt.Errorf("filter: %w", err)
+		}
+		if ok {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
+// matches reports whether an item has, for every key of f, one of its
+// values; a list field matches when any of its elements does.
+func (f Filter) matches(item any) (bool, error) {
+	b, err := json.Marshal(item)
+	if err != nil {
+		return false, err
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return false, fmt.Errorf("item is not an object: %w", err)
+	}
+	for k, want := range f {
+		if !hasAny(fields[k], want) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func hasAny(v any, want FilterValues) bool {
+	switch v := v.(type) {
+	case nil:
+		return false
+	case []any:
+		return slices.ContainsFunc(v, func(e any) bool { return hasAny(e, want) })
+	case string:
+		return slices.Contains(want, v)
+	default:
+		return slices.Contains(want, fmt.Sprint(v))
+	}
 }
