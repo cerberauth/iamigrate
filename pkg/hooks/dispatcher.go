@@ -31,6 +31,11 @@ type Dispatcher struct {
 	state  string
 	record func(Result)
 	now    func() time.Time
+
+	// outbox keeps the durable calls of the job d is scoped to; nil for a
+	// standalone command, which has none.
+	outbox Outbox
+	down   *downSet
 }
 
 // New returns the Dispatcher of cfg, building its handlers (and so reading
@@ -249,6 +254,9 @@ func (d *Dispatcher) eventRef(ctx context.Context, hook string, kind eventKind, 
 		salt, name = ref.Handler, ref.Handler
 	}
 	env := d.envelope(hook, salt, batch, data)
+	if ref.Delivery == Durable {
+		return d.durable(ctx, hook, ref, name, env)
+	}
 	raw, err := d.call(ctx, ref, env)
 	if err == nil && kind == veto {
 		var a struct {

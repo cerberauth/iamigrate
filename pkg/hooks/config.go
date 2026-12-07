@@ -46,6 +46,9 @@ type Ref struct {
 	// match: every key must, and a key matches when the item's value (any
 	// element of it, for a list) is one of the listed ones.
 	Filter Filter `yaml:"filter,omitempty"`
+	// Delivery is best_effort (the default) or durable, for a notify event:
+	// see Durable.
+	Delivery Delivery `yaml:"delivery,omitempty"`
 }
 
 // Filter maps an item's field to the values it may have.
@@ -243,6 +246,15 @@ func (c *Config) checkEvent(hook string, refs Refs) error {
 			return fmt.Errorf("handler %q is listed twice", ref.Handler)
 		}
 		seen[ref.Handler] = true
+		switch ref.Delivery {
+		case "", BestEffort:
+		case Durable:
+			if events[hook] != notify {
+				return fmt.Errorf("handler %q: delivery: durable is for notify events, and %s is a %s event", ref.Handler, hook, kindName(events[hook]))
+			}
+		default:
+			return fmt.Errorf("handler %q: delivery must be %q or %q, got %q", ref.Handler, BestEffort, Durable, ref.Delivery)
+		}
 		if err := checkFilter(hook, ref.Filter); err != nil {
 			return fmt.Errorf("handler %q: %w", ref.Handler, err)
 		}

@@ -64,6 +64,15 @@ type Report struct {
 	Import   *connector.ImportReport `json:"import,omitempty"`
 	Verify   *connector.DiffReport   `json:"verify,omitempty"`
 	Hooks    []hooks.Result          `json:"hooks,omitempty"`
+	// Undelivered counts the durable hook calls still waiting for their
+	// handler, per hook (see POST /jobs/{id}/deliver).
+	Undelivered map[string]int `json:"undelivered,omitempty"`
+}
+
+// DeliverResponse is the body of POST /jobs/{id}/deliver.
+type DeliverResponse struct {
+	Delivered int `json:"delivered"`
+	Pending   int `json:"pending"`
 }
 
 // Info is the body of GET /.
@@ -180,6 +189,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /jobs/{id}", s.get)
 	mux.HandleFunc("GET /jobs/{id}/report", s.report)
 	mux.HandleFunc("POST /jobs/{id}/retry", s.retry)
+	mux.HandleFunc("POST /jobs/{id}/deliver", s.deliver)
 	return s.authenticate(mux)
 }
 
@@ -229,7 +239,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	s.Start(j.ID)
 
 	w.Header().Set("Location", "/jobs/"+j.ID)
-	writeJSON(w, http.StatusAccepted, j)
+	writeJSON(w, http.StatusAccepted, view(j))
 }
 
 // Start runs the job id in the background, unless this server already
@@ -282,7 +292,32 @@ func (s *Server) retry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Start(j.ID)
-	writeJSON(w, http.StatusAccepted, j)
+	writeJSON(w, http.StatusAccepted, view(j))
+}
+
+// deliver redelivers the durable hook calls a job has waiting.
+func (s *Server) deliver(w http.ResponseWriter, r *http.Request) {
+	rep, err := s.runner.Deliver(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, DeliverResponse{Delivered: rep.Delivered, Pending: rep.Pending})
+}
+
+// view returns j as the API shows it: the durable hook calls waiting are
+// listed, but without the envelopes, which can hold the users of a batch.
+func view(j *jobs.Job) *jobs.Job {
+	if len(j.Outbox) == 0 {
+		return j
+	}
+	c := *j
+	c.Outbox = make([]hooks.Pending, len(j.Outbox))
+	for i, p := range j.Outbox {
+		p.Envelope = nil
+		c.Outbox[i] = p
+	}
+	return &c
 }
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request) {
@@ -291,7 +326,7 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, j)
+	writeJSON(w, http.StatusOK, view(j))
 }
 
 func (s *Server) report(w http.ResponseWriter, r *http.Request) {
@@ -312,7 +347,7 @@ func NewReport(j *jobs.Job) Report {
 	return Report{
 		ID: j.ID, State: j.State, Error: j.Error, FailedIn: j.FailedIn,
 		Manifest: j.Manifest, Problems: j.Problems, Warnings: j.Warnings, Import: j.Report, Verify: j.Diff,
-		Hooks: j.Hooks,
+		Hooks: j.Hooks, Undelivered: j.Undelivered(),
 	}
 }
 

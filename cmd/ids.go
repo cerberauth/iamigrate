@@ -53,6 +53,9 @@ func newIDsAssignCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := d.CheckStandalone(); err != nil {
+				return err
+			}
 			a, err := ids.NewAssigner(m.IDs.Target, tc.Name(), tc.Capabilities(), d)
 			if err != nil {
 				return err

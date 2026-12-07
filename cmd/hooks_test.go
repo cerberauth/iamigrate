@@ -85,3 +85,14 @@ func TestServeRefusesExecHooksUnlessAllowed(t *testing.T) {
 	_, _, err := runRootCmd(t, "serve", "--store", t.TempDir(), "--hooks", hooksPath)
 	require.ErrorContains(t, err, "--allow-exec-hooks")
 }
+
+func TestStandaloneCommandsRefuseDurableDelivery(t *testing.T) {
+	t.Setenv("CMD_HOOK_SECRET", "s")
+	dir := t.TempDir()
+	_, _, err := runRootCmd(t, "testdata", "generate", "--count", "1", "--hash", "bcrypt:cost=4", "--out", dir)
+	require.NoError(t, err)
+	hooksPath := filepath.Join(dir, "hooks.yaml")
+	require.NoError(t, os.WriteFile(hooksPath, []byte("version: 1\nhandlers: {rx: {webhook: {url: 'http://127.0.0.1:1', secret_env: CMD_HOOK_SECRET}}}\nevents: {import.user.result: {handler: rx, delivery: durable}}\n"), 0o600))
+	_, _, err = runRootCmd(t, "validate", "--in", filepath.Join(dir, "users.cmf.jsonl.gz"), "--target", "kratos", "--hooks", hooksPath)
+	require.ErrorContains(t, err, "delivery: durable needs a job")
+}

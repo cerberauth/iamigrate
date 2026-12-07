@@ -37,6 +37,9 @@ type Job struct {
 	// Hooks records the hook calls that vetoed a step, failed, or failed
 	// and were ignored.
 	Hooks []hooks.Result `json:"hooks,omitempty"`
+	// Outbox holds the durable hook calls (delivery: durable) their handlers
+	// haven't accepted yet, redelivered on the next run and by Deliver.
+	Outbox []hooks.Pending `json:"outbox,omitempty"`
 	// HooksFingerprint identifies the hooks file the job last ran with, to
 	// notice it changed when the job is resumed.
 	HooksFingerprint string `json:"hooks_fingerprint,omitempty"`
@@ -50,6 +53,18 @@ type Job struct {
 	// version is the stored version this copy of the job was loaded at or
 	// last saved as (see Store.Save).
 	version string
+}
+
+// Undelivered counts the pending durable calls per hook.
+func (j *Job) Undelivered() map[string]int {
+	if len(j.Outbox) == 0 {
+		return nil
+	}
+	m := map[string]int{}
+	for _, p := range j.Outbox {
+		m[p.Hook]++
+	}
+	return m
 }
 
 // ChunkCheckpoints returns the saved chunk checkpoints in chunk order.

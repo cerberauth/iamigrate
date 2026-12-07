@@ -179,6 +179,24 @@ What a message holds:
 
 Credentials for a broker come from the environment or a file, never from `hooks.yaml`, like a webhook's secret.
 
+### Durable delivery
+
+A notify event's failure is ignored by default: it is recorded and the event is lost. When a downstream workflow needs every event (the password reset emails driven by `import.user.result`, say), set `delivery: durable` on its reference:
+
+```yaml
+events:
+  import.user.result: {handler: followups, delivery: durable}
+```
+
+The call is then written to the job before it is sent, removed once the handler accepts it, and redelivered, with the same `event_id`, until it does: **at least once**, in the order the calls were made for each handler.
+
+- A handler that refuses a call doesn't fail the step (unless the reference says `on_failure: fail`). The call stays on the job, recorded as `undelivered`, and the rest of that handler's calls in the run are queued without being tried, so a handler that is down doesn't make every batch wait out its retries.
+- Pending calls are redelivered, before anything else, every time the job is run or resumed (`job run`, a restart of `serve`), and by `iamigrate job deliver <id>`, which fails while some are still waiting so it can be retried until the handler is back. `POST /jobs/{id}/deliver` does the same on a server.
+- A job can finish, `done` or `failed`, with calls still pending: that is not a failure. `iamigrate job status`, and `GET /jobs/{id}` (`outbox`, without the envelopes, which can hold users) and `GET /jobs/{id}/report` (`undelivered`, a count per hook) show how many wait for each hook.
+- Retrying a job from an earlier state drops the pending calls of the states it goes back over, since they fire again.
+- `delivery: durable` is for notify events, a configuration error on a veto or decide event. It keeps the calls on the job, so a standalone command (`export`, `import`, `validate`, `diff`) that runs none refuses a hooks file with it: use it with `job` or `serve`.
+- A call that was accepted can still be delivered twice, if the job is resumed before the acceptance was saved, or the event fires again after a resume: deduplicate on `event_id`.
+
 ### `serve` and security
 
 A server only fires the hooks of the `hooks.yaml` it was started with (`iamigrate serve --hooks`). A job created through `POST /jobs` can't add a hook or change where one points: its params have no hook key, and its mapping can only select one of the server's handlers. This matters because a job's `mapping` param is a path on the server, so an inline URL in a mapping would let an API client make the server send requests anywhere.
