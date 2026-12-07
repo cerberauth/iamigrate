@@ -1,0 +1,14 @@
+# Spins up a disposable NATS server with JetStream for the gated test in
+# pkg/hooks/nats/live_test.go. With a token ("s3cret"), to try the auth.
+#
+# Usage:
+#   docker compose -f .docker/nats/docker-compose.yml up --wait
+#   NATS_URL=nats://127.0.0.1:14222 NATS_TOKEN=s3cret go test ./pkg/hooks/nats/... -run TestLive
+#   docker compose -f .docker/nats/docker-compose.yml down -v
+services:
+  nats:
+    image: nats:latest
+    command: ["-js", "--auth", "s3cret", "-m", "8222"]
+    ports:
+      - "14222:4222"
+      - "18222:8222"

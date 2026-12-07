@@ -42,6 +42,10 @@ type Harness struct {
 	// MaxSize is the broker's largest message, 0 when none matters: a test
 	// of splitting runs with it.
 	MaxSize int
+	// Deduplicates is set when the destination drops a second message with
+	// the same message ID (a JetStream stream, a FIFO queue): the same event
+	// published twice then arrives once.
+	Deduplicates bool
 	// Attributes is set when the iamigrate format carries hook, event_id
 	// and job_id as attributes.
 	Attributes bool
@@ -160,6 +164,10 @@ func Run(t *testing.T, h Harness) {
 			require.NoError(t, err)
 		}
 		got := received()
+		if h.Deduplicates {
+			require.Len(t, got, 1, "the destination deduplicates on the event ID")
+			return
+		}
 		require.GreaterOrEqual(t, len(got), 2)
 		var a, b hooks.Envelope
 		require.NoError(t, json.Unmarshal(got[0].Body, &a))
