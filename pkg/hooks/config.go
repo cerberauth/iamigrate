@@ -178,6 +178,20 @@ func Parse(b []byte) (*Config, error) {
 	return &c, nil
 }
 
+// UsesKind reports whether a handler of the kind (webhook, exec, ...) is
+// declared, for a command to refuse the kinds it doesn't allow.
+func (c *Config) UsesKind(kind string) bool {
+	if c == nil {
+		return false
+	}
+	for _, h := range c.Handlers {
+		if h.Kind() == kind {
+			return true
+		}
+	}
+	return false
+}
+
 // Fingerprint identifies the file c was parsed from, "" for no file.
 func (c *Config) Fingerprint() string {
 	if c == nil {

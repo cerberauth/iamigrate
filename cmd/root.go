@@ -49,7 +49,9 @@ func Execute(version string) {
 	telemetryShutdown := telemetryx.Instrument(root, version, argvioAPIKey)
 	defer func() { _ = telemetryShutdown(context.Background()) }()
 
+	defer closeHooks()
 	if err := telemetryx.Execute(root); err != nil {
+		closeHooks()
 		_ = telemetryShutdown(context.Background())
 		fmt.Fprintln(os.Stderr, "iamigrate:", err)
 		os.Exit(1) //nolint:gocritic // telemetryShutdown was already run explicitly above, not relying on the deferred call

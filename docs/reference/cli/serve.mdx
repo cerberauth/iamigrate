@@ -15,6 +15,7 @@ iamigrate serve --listen 127.0.0.1:8080 --store ./jobs/
 | `--store` | Where the jobs' state is kept: a local directory (default `./jobs/`), or a remote store URI, see [Job stores](../job/#job-stores). `--dir` is its deprecated former name |
 | `--rescan` | How often to look for unfinished jobs nobody runs, such as those of a replica that stopped (default `30s`; `0` only looks at start) |
 | `--hooks` | `hooks.yaml` path: the [hooks](../../hooks/) every job fires, and the handlers job mappings can hand strategies to |
+| `--allow-exec-hooks` | Let `--hooks` declare [`exec` handlers](../../hooks/#exec-handlers), which run a local program as this process's user. Refused without it |
 | `--watch` | `watchers.yaml` path: [watchers](#watchers) that start a job from a template for each new object in a bucket |
 
 ## Endpoints

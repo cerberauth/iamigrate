@@ -78,3 +78,10 @@ func TestDiffReadsVerifyOptions(t *testing.T) {
 	_, _, err = runRootCmd(t, "diff", "kratos", "--in", filepath.Join(dir, "users.cmf.jsonl.gz"), "--admin-url", "http://127.0.0.1:1", "--mapping", m)
 	require.ErrorContains(t, err, `verify.lookup: unknown strategy "by_magic"`)
 }
+
+func TestServeRefusesExecHooksUnlessAllowed(t *testing.T) {
+	hooksPath := filepath.Join(t.TempDir(), "hooks.yaml")
+	require.NoError(t, os.WriteFile(hooksPath, []byte("version: 1\nhandlers: {p: {exec: {command: [sh]}}}\nevents: {job.done: {handler: p}}\n"), 0o600))
+	_, _, err := runRootCmd(t, "serve", "--store", t.TempDir(), "--hooks", hooksPath)
+	require.ErrorContains(t, err, "--allow-exec-hooks")
+}

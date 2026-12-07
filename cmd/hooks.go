@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
@@ -35,7 +36,30 @@ func loadHooks(path string) (*hooks.Dispatcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	return hooks.New(cfg)
+	d, err := hooks.New(cfg)
+	if err != nil {
+		return nil, err
+	}
+	openHooksMu.Lock()
+	openHooks = append(openHooks, d)
+	openHooksMu.Unlock()
+	return d, nil
+}
+
+var (
+	openHooksMu sync.Mutex
+	openHooks   []*hooks.Dispatcher
+)
+
+// closeHooks stops what the loaded hooks started, the programs of exec
+// handlers, once the command is over.
+func closeHooks() {
+	openHooksMu.Lock()
+	defer openHooksMu.Unlock()
+	for _, d := range openHooks {
+		_ = d.Close()
+	}
+	openHooks = nil
 }
 
 // addHooksFlag gives cmd, and its subcommands, a --hooks flag, and puts

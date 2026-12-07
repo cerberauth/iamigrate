@@ -195,6 +195,11 @@ func (c *Config) checkAnswers(hook string, handler string, isEvent bool) error {
 	if !ok {
 		return nil
 	}
+	if hc, ok := h.cfg.(interface{ CheckHook(hook string) error }); ok {
+		if err := hc.CheckHook(hook); err != nil {
+			return fmt.Errorf("handler %q (%s): %w", handler, h.kind, err)
+		}
+	}
 	if k.PublishOnly && (!isEvent || events[hook] != notify) {
 		what := "strategy"
 		if isEvent {
