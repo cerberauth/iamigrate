@@ -51,3 +51,26 @@ handlers:
 ```
 
 `webhook_url_env` holds the URL of a Workflows (Power Automate) webhook: a workflow started by "When a Teams webhook request is received" that posts the card to a channel or a chat. The message is an Adaptive Card: a title coloured by the outcome, the counts as a fact set, and the pointer to the detail underneath. A `429` is retried after the `Retry-After` it asks.
+
+## Email
+
+```yaml
+handlers:
+  team:
+    email:
+      smtp:
+        host: smtp.example.com           # required
+        port: 587                        # 587 for starttls, 465 for implicit
+        tls: starttls                    # starttls (the default) or implicit
+        username: iamigrate              # optional, with:
+        password_env: SMTP_PASSWORD      # or password_file
+      from: iamigrate@example.com        # "Name <address>" works too
+      to: [ops@example.com]
+      subject_prefix: "[iamigrate] "     # the default; "" for none
+      timeout: 30s                       # per try (default 30s)
+      retries: 3                         # on a network error or a 4xx answer (default 3, 0 for none)
+```
+
+A message is **never sent in the clear**: `starttls` upgrades the connection before anything is sent and fails if the server doesn't offer it, `implicit` is TLS from the first byte, and there is no mode without either. The server's certificate is checked against the system's roots. Credentials are authenticated with `AUTH PLAIN`, which is only ever sent over TLS.
+
+The message has a plain-text part and an HTML part (a heading coloured by the outcome and the counts in a table), and a `Message-ID` derived from the event's ID, so a redelivered [durable](../#durable-delivery) notice is the same message.
