@@ -8,7 +8,7 @@ Hooks let you customize a migration without forking iamigrate. There are two kin
 - **Events** tell your code what is happening: a job starting, a state entered, an export finished, each user's import outcome. A few can also stop the step (a *veto*) or decide its outcome (validate's problems, verify's drift). See [Events](./events/).
 - **Strategies** hand a decision iamigrate otherwise makes itself to your code: the ID a user gets in the target, a custom value transform, which users are exported or imported, the final payload sent to the target, how users are looked up when verifying. Each keeps today's behavior unless you configure it. See [Strategies](./strategies/).
 
-Your code is reached through a **handler**. The only kind today is an HTTP **webhook**: iamigrate POSTs a signed JSON request and reads the answer from the response body.
+Your code is reached through a **handler**. The base kind is an HTTP **webhook**: iamigrate POSTs a signed JSON request and reads the answer from the response body. [Publish-only handlers](#publish-only-handlers) send notify events to a message broker instead, one way.
 
 With no hooks configured, iamigrate behaves exactly as without this feature.
 
@@ -86,6 +86,34 @@ With several handlers, each one's `event_id` is derived from the handler's name 
 ### `filter`
 
 A reference to a per-user notify event (`import.user.result`) can keep only some of the items. `filter` maps an item's field to a value, or a list of values; an item is sent when every field has one of them (a list field, such as `follow_ups`, when any of its elements has). A call is made only for a handler that has items left, so a filter that matches nothing sends nothing. The fields are those of an [item](./events/#importuserresult-notify).
+
+### Publish-only handlers
+
+A message broker is one way: publishing can't return `{"allow": false}` or a strategy's `{"results": ...}`. A handler kind that only publishes is therefore for **notify events** alone. `hooks.yaml` and `mapping.yaml` are rejected, naming the handler and the hook, when one is set on a veto or decide event, or delegated a strategy:
+
+```
+handlers: handler "bus" (kafka) only publishes and can't answer: veto event import.before needs an answer
+```
+
+The notify events are `state.enter`, `state.exit`, `job.done`, `job.failed`, `import.chunk.after`, `import.user.result` and `import.after`. `import.user.result` is how a downstream system picks up each user's follow-ups (`password_reset`, `reenrollment`, `recovery_code_regen`), and a [`filter`](#filter) narrows it to the users it cares about. Several handlers can share an event (see above), a broker next to a webhook included.
+
+Every publish-only kind takes these keys next to its own:
+
+| Key | Meaning |
+| --- | --- |
+| `format` | `iamigrate` (the default): the [envelope](#webhook-requests) as JSON. `cloudevents`: a [CloudEvents](https://cloudevents.io) 1.0 event |
+| `mode` | For `cloudevents`: `structured` (the default), the whole event as the JSON body; or `binary`, the data as the body and the event's attributes in the broker's headers or message attributes, for the kinds that have them |
+| `batch_size` | Users per message, for a per-user event (default 100) |
+
+What a message holds:
+
+- **`iamigrate` format:** the envelope, the same JSON a webhook gets. The hook, the event ID and the job ID are also message attributes where the broker has them.
+- **`cloudevents` format:** `specversion` `1.0`, `id` the event ID, `type` `io.cerberauth.iamigrate.<hook>` (`io.cerberauth.iamigrate.job.done`), `source` `urn:iamigrate:job:<job id>` (`urn:iamigrate` for a standalone command), `datacontenttype` `application/json`, and `data` the envelope's `data`. The extension attributes `iamigrateversion`, `iamigratestate` and `iamigratebatchindex`/`iamigratebatchsize` carry the rest of the envelope.
+- **The event ID is the message ID**, or the deduplication key, wherever the broker has one, so a redelivered event (a resumed job re-fires its events with the same IDs) is recognized and a broker that deduplicates drops it.
+- **A batch that doesn't fit the broker's maximum message size is split** in halves until each part does. The first part keeps the event ID, the others get IDs derived from it, so they are the same on every run too. A message that can't be split further is a failure.
+- **Never a password hash or an MFA secret.** Notify events carry none, and as a guard a message drops any `password`, `password_hash`, `hash`, `credentials`, `mfa`, `secret`, `totp` or `recovery_codes` key, at any depth, before it goes out.
+
+Credentials for a broker come from the environment or a file, never from `hooks.yaml`, like a webhook's secret.
 
 ### `serve` and security
 

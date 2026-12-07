@@ -38,15 +38,14 @@ type Dispatcher struct {
 func New(cfg *Config) (*Dispatcher, error) {
 	d := &Dispatcher{cfg: cfg, handlers: map[string]Handler{}, sizes: map[string]int{}, now: time.Now}
 	for _, name := range sortedKeys(cfg.Handlers) {
-		wc := cfg.Handlers[name].Webhook
-		w, err := NewWebhook(*wc)
+		h, batch, err := cfg.Handlers[name].build()
 		if err != nil {
 			return nil, fmt.Errorf("hooks: handler %q: %w", name, err)
 		}
-		d.handlers[name] = w
+		d.handlers[name] = h
 		d.sizes[name] = defaultBatchSize
-		if wc.BatchSize > 0 {
-			d.sizes[name] = wc.BatchSize
+		if batch > 0 {
+			d.sizes[name] = batch
 		}
 	}
 	var b [8]byte

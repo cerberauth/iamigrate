@@ -160,7 +160,7 @@ func New(m mapping.Mapping, d *hooks.Dispatcher) (*Set, error) {
 			continue
 		}
 		hr := hooks.Ref{Handler: ref.Handler, OnFailure: hooks.OnFailure(ref.OnFailure)}
-		if err := d.Config().CheckRef(hr); err != nil {
+		if err := d.Config().CheckStrategyRef(name, hr); err != nil {
 			return nil, fmt.Errorf("mapping: strategies: %s: %w", name, err)
 		}
 		s.batchers[name] = d.Batcher(name, hr)
