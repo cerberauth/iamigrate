@@ -77,6 +77,15 @@ func (d *Dispatcher) Close() error {
 	return errors.Join(errs...)
 }
 
+// Handler returns the handler named name, nil if there is none, for tests
+// of handler kinds built outside this package.
+func (d *Dispatcher) Handler(name string) Handler {
+	if d == nil {
+		return nil
+	}
+	return d.handlers[name]
+}
+
 // SetHandler replaces (or adds) the handler named name, for tests and for
 // handler kinds built outside this package.
 func (d *Dispatcher) SetHandler(name string, h Handler, batchSize int) {
@@ -230,8 +239,13 @@ func (d *Dispatcher) event(ctx context.Context, hook string, batch *BatchInfo, d
 	last := Answer{Allow: true}
 	var errs []error
 	for _, ref := range refs {
-		a, err := d.eventRef(ctx, hook, kind, ref, len(refs) > 1, batch, data)
-		if kind == notify {
+		// A notification handler on a veto or decide event only observes.
+		refKind := kind
+		if d.cfg.isNotifier(ref.Handler) {
+			refKind = notify
+		}
+		a, err := d.eventRef(ctx, hook, refKind, ref, len(refs) > 1, batch, data)
+		if refKind == notify {
 			if err != nil {
 				errs = append(errs, err)
 			}

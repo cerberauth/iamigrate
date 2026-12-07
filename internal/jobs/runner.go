@@ -262,12 +262,47 @@ func (r *Runner) finish(ctx context.Context, d *hooks.Dispatcher, j *Job) error 
 	n := len(j.Hooks)
 	// The job is over whatever the hook answers: its failure is recorded,
 	// not acted on.
-	_, _ = d.InState(string(j.State)).Event(ctx, hook, jobData(j))
+	data := jobData(j)
+	if sum := summary(j); sum != nil {
+		data["summary"] = sum
+	}
+	_, _ = d.InState(string(j.State)).Event(ctx, hook, data)
 	if len(j.Hooks) == n {
 		return nil
 	}
 	j.UpdatedAt = r.now()
 	return r.Store.Save(j)
+}
+
+// summary is what job.done and job.failed tell of how the job went: counts
+// only, never users, so a receiver can show them anywhere. Nil when the job
+// got no further than having a duration.
+func summary(j *Job) map[string]any {
+	s := map[string]any{}
+	if end := j.UpdatedAt; !end.IsZero() && !j.CreatedAt.IsZero() {
+		s["duration_seconds"] = int64(end.Sub(j.CreatedAt).Seconds())
+	}
+	if j.Manifest != nil {
+		s["exported"] = j.Manifest.RecordCount
+	}
+	if r := j.Report; r != nil {
+		s["succeeded"], s["failed"], s["skipped"] = len(r.Succeeded), len(r.Failed), len(r.Skipped)
+		s["follow_ups"] = map[string]int{
+			"password_reset":      len(r.RequiresPasswordReset),
+			"reenrollment":        len(r.RequiresReenrollment),
+			"recovery_code_regen": len(r.RequiresRecoveryCodeRegen),
+		}
+	}
+	if d := j.Diff; d != nil {
+		s["verify"] = map[string]int{
+			"source_count": d.SourceCount, "target_count": d.TargetCount,
+			"missing": len(d.MissingInTarget), "drift": len(d.AttributeDrift),
+		}
+	}
+	if len(s) == 0 {
+		return nil
+	}
+	return s
 }
 
 // jobData is what job and state events tell of j: where it is, not the

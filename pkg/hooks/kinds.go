@@ -33,6 +33,12 @@ type Kind struct {
 	// is refused on a veto or decide event, and on a strategy, whose
 	// answer matters. Its handler must implement PublishOnly.
 	PublishOnly bool
+	// Notifier marks a PublishOnly handler that tells people about a job
+	// (chat, email): besides the notify events it can be added to a veto or
+	// decide event as an observer, which is told but never answers, so a
+	// decide event that has its one answering handler can still be sent to
+	// a channel.
+	Notifier bool
 	// JobEventsOnly marks a handler for people rather than systems, which
 	// is refused on the per-user events (their items identify users).
 	JobEventsOnly bool
@@ -195,12 +201,7 @@ func (c *Config) checkAnswers(hook string, handler string, isEvent bool) error {
 	if !ok {
 		return nil
 	}
-	if hc, ok := h.cfg.(interface{ CheckHook(hook string) error }); ok {
-		if err := hc.CheckHook(hook); err != nil {
-			return fmt.Errorf("handler %q (%s): %w", handler, h.kind, err)
-		}
-	}
-	if k.PublishOnly && (!isEvent || events[hook] != notify) {
+	if k.PublishOnly && (!isEvent || (events[hook] != notify && !k.Notifier)) {
 		what := "strategy"
 		if isEvent {
 			what = fmt.Sprintf("%s event", kindName(events[hook]))
@@ -212,7 +213,22 @@ func (c *Config) checkAnswers(hook string, handler string, isEvent bool) error {
 			return fmt.Errorf("handler %q (%s) can't take %s: it carries users, and this kind only sends job-level events", handler, h.kind, hook)
 		}
 	}
+	if hc, ok := h.cfg.(interface{ CheckHook(hook string) error }); ok {
+		if err := hc.CheckHook(hook); err != nil {
+			return fmt.Errorf("handler %q (%s): %w", handler, h.kind, err)
+		}
+	}
 	return nil
+}
+
+// isNotifier reports whether the handler is of a Notifier kind.
+func (c *Config) isNotifier(handler string) bool {
+	h, ok := c.Handlers[handler]
+	if !ok {
+		return false
+	}
+	k, ok := lookupKind(h.kind)
+	return ok && k.Notifier
 }
 
 func kindName(k eventKind) string {
