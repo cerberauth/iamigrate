@@ -1,0 +1,16 @@
+# Spins up a disposable RabbitMQ for the gated test in pkg/hooks/amqp/live_test.go.
+#
+# Usage:
+#   docker compose -f .docker/rabbitmq/docker-compose.yml up --wait
+#   AMQP_URL=amqp://guest:guest@127.0.0.1:25672/ go test ./pkg/hooks/amqp/... -run TestLive
+#   docker compose -f .docker/rabbitmq/docker-compose.yml down -v
+services:
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    ports:
+      - "25672:5672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 3s
+      timeout: 10s
+      retries: 30

@@ -9,6 +9,7 @@ require (
 	github.com/getargvio/argvio-go v0.6.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/pquerna/otp v1.5.0
+	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10

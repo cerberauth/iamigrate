@@ -3,6 +3,7 @@ package cmd
 // The handler kinds a hooks.yaml can declare register themselves when their
 // package is imported.
 import (
+	_ "github.com/cerberauth/iamigrate/pkg/hooks/amqp"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/email"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/kafka"
 	_ "github.com/cerberauth/iamigrate/pkg/hooks/nats"
