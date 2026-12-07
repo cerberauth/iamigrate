@@ -131,6 +131,8 @@ type execLine struct {
 }
 
 func (e *Exec) start() (*execProc, error) {
+	// The command comes from operator-owned hooks.yaml and runs without a shell.
+	// #nosec G204 -- job data cannot change this configured executable or its arguments.
 	cmd := exec.Command(e.path, e.cfg.Command[1:]...)
 	cmd.Env = e.env
 	stdin, err := cmd.StdinPipe()

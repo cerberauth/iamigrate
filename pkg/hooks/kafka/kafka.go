@@ -29,6 +29,8 @@ import (
 	"github.com/twmb/franz-go/pkg/sasl/scram"
 )
 
+const maxProducerBatchBytes = int(^uint32(0)>>1) - 1<<16
+
 // Kind is the key of the handler in hooks.yaml.
 const Kind = "kafka"
 
@@ -91,8 +93,8 @@ func (c *Config) Validate() error {
 	if c.Topic == "" {
 		return errors.New("topic is required")
 	}
-	if c.MaxMessageBytes < 0 || c.Timeout < 0 {
-		return errors.New("max_message_bytes and timeout can't be negative")
+	if c.MaxMessageBytes < 0 || c.MaxMessageBytes > maxProducerBatchBytes || c.Timeout < 0 {
+		return fmt.Errorf("max_message_bytes must be between 0 and %d and timeout can't be negative", maxProducerBatchBytes)
 	}
 	if s := c.SASL; s != nil {
 		switch s.Mechanism {
@@ -196,6 +198,8 @@ func New(c Config) (hooks.Handler, error) {
 		// the producer is idempotent and waits for all in-sync replicas: kgo's
 		// defaults, which DisableIdempotentWrite would turn off
 		kgo.RequiredAcks(kgo.AllISRAcks()),
+		// Config.Validate caps the value so the conversion and headroom fit int32.
+		// #nosec G115 -- Config.Validate bounds MaxMessageBytes.
 		kgo.ProducerBatchMaxBytes(int32(maxBytes(c) + 1<<16)),
 	}
 	if c.ClientID != "" {

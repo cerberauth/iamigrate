@@ -12,6 +12,7 @@ import (
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/exportrecord"
 	iamhash "github.com/cerberauth/iamigrate/pkg/hash"
 	"github.com/cerberauth/iamigrate/pkg/hooks"
 	"github.com/cerberauth/iamigrate/pkg/importprep"
@@ -42,6 +43,10 @@ type ExportOptions struct {
 	// still exported but marked non-portable, since nothing outside
 	// Firebase could verify them.
 	Scrypt *iamhash.FirebaseScryptConfig
+	// Mapping's export.record strategy, if it has one, sees each account as
+	// the project returned it, keyed by its localId, before it is mapped.
+	// passwordHash and salt are not sent to the handler.
+	Mapping mapping.Mapping
 }
 
 // Connector is the Firebase Authentication SourceConnector and
@@ -96,6 +101,10 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 		}
 	}
 	bar := progress.FromContext(ctx)
+	records, err := exportrecord.New(ctx, opts.Mapping, "passwordHash", "salt")
+	if err != nil {
+		return manifest, err
+	}
 
 	pageToken := ""
 	for {
@@ -117,7 +126,14 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 			return manifest, fmt.Errorf("firebase: listing accounts: %w", err)
 		}
 
-		for _, a := range page.Users {
+		accounts, dropped, err := exportrecord.Apply(ctx, records, page.Users, func(a account) string { return a.LocalID })
+		if err != nil {
+			return manifest, err
+		}
+		manifest.SkippedRecords = append(manifest.SkippedRecords, dropped...)
+		bar.Add(len(dropped))
+
+		for _, a := range accounts {
 			bar.Add(1)
 			u, skipReason := userFromAccount(a, opts.Scrypt, Name)
 			if skipReason != "" {

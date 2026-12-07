@@ -63,6 +63,17 @@ func jobConnectors() jobs.Connectors {
 	}
 }
 
+// jobMapping loads the job's mapping.yaml, whose export.record strategy the
+// kratos, keycloak, firebase and auth0 sources apply to their raw records;
+// the zero mapping when the job has none.
+func jobMapping(p map[string]string) (mapping.Mapping, error) {
+	path := p[jobs.ParamMapping]
+	if path == "" {
+		return mapping.Mapping{}, nil
+	}
+	return mapping.Load(path)
+}
+
 func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions, error) {
 	p := j.Params
 	switch name := p[jobs.ParamSource]; name {
@@ -91,7 +102,11 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		if p[paramInput] == "" {
 			return nil, nil, fmt.Errorf("param %q is required for source %s", paramInput, name)
 		}
-		return keycloak.New(nil), keycloak.ExportOptions{Path: p[paramInput]}, nil
+		m, err := jobMapping(p)
+		if err != nil {
+			return nil, nil, err
+		}
+		return keycloak.New(nil), keycloak.ExportOptions{Path: p[paramInput], Mapping: m}, nil
 	case sqlsource.Name:
 		// The DSN is never a param: it comes from a file or $SQL_DSN.
 		opts, err := sqlFlags{
@@ -112,7 +127,11 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		if url == "" {
 			return nil, nil, fmt.Errorf("param %q (or $KRATOS_ADMIN_URL) is required for source %s", paramAdminURL, name)
 		}
-		return kratos.New(kratos.NewClient(url), ""), kratos.ExportOptions{}, nil
+		m, err := jobMapping(p)
+		if err != nil {
+			return nil, nil, err
+		}
+		return kratos.New(kratos.NewClient(url), ""), kratos.ExportOptions{Mapping: m}, nil
 	case firebase.Name:
 		client, err := (&firebaseFlags{}).client()
 		if err != nil {
@@ -129,7 +148,11 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		if err != nil {
 			return nil, nil, err
 		}
-		return firebase.New(client), firebase.ExportOptions{Scrypt: scrypt}, nil
+		m, err := jobMapping(p)
+		if err != nil {
+			return nil, nil, err
+		}
+		return firebase.New(client), firebase.ExportOptions{Scrypt: scrypt, Mapping: m}, nil
 	case auth0.Name:
 		client, err := (&auth0Flags{}).client()
 		if err != nil {
@@ -143,6 +166,9 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 			return nil, nil, err
 		}
 		if opts.Limit, err = intParam(p, paramExportLimit, 0); err != nil {
+			return nil, nil, err
+		}
+		if opts.Mapping, err = jobMapping(p); err != nil {
 			return nil, nil, err
 		}
 		return auth0.New(client), opts, nil

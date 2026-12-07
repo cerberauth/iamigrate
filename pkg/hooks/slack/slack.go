@@ -180,6 +180,8 @@ const (
 	maxHeader        = 150
 	maxSectionFields = 10
 	maxFieldText     = 2000
+	blockTypeKey     = "type"
+	blockTextKey     = "text"
 )
 
 var emoji = map[notice.Level]string{notice.Good: ":white_check_mark: ", notice.Bad: ":x: ", notice.Info: ":information_source: "}
@@ -189,23 +191,23 @@ var emoji = map[notice.Level]string{notice.Good: ":white_check_mark: ", notice.B
 // shows.
 func Message(n notice.Notice) map[string]any {
 	blocks := []any{map[string]any{
-		"type": "header",
-		"text": map[string]any{"type": "plain_text", "emoji": true, "text": clip(emoji[n.Level]+n.Title, maxHeader)},
+		blockTypeKey: "header",
+		blockTextKey: map[string]any{blockTypeKey: "plain_text", "emoji": true, blockTextKey: clip(emoji[n.Level]+n.Title, maxHeader)},
 	}}
 	for start := 0; start < len(n.Fields); start += maxSectionFields {
 		fields := []any{}
 		for _, f := range n.Fields[start:min(start+maxSectionFields, len(n.Fields))] {
-			fields = append(fields, map[string]any{"type": "mrkdwn", "text": clip("*"+escape(f.Label)+"*\n"+escape(f.Value), maxFieldText)})
+			fields = append(fields, map[string]any{blockTypeKey: "mrkdwn", blockTextKey: clip("*"+escape(f.Label)+"*\n"+escape(f.Value), maxFieldText)})
 		}
-		blocks = append(blocks, map[string]any{"type": "section", "fields": fields})
+		blocks = append(blocks, map[string]any{blockTypeKey: "section", "fields": fields})
 	}
 	if n.Footer != "" {
 		blocks = append(blocks, map[string]any{
-			"type":     "context",
-			"elements": []any{map[string]any{"type": "mrkdwn", "text": escape(n.Footer)}},
+			blockTypeKey: "context",
+			"elements":   []any{map[string]any{blockTypeKey: "mrkdwn", blockTextKey: escape(n.Footer)}},
 		})
 	}
-	return map[string]any{"text": n.Title, "blocks": blocks}
+	return map[string]any{blockTextKey: n.Title, "blocks": blocks}
 }
 
 // escape makes text safe in mrkdwn: Slack reads &, < and > as control

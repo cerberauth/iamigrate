@@ -14,7 +14,9 @@ import (
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/exportrecord"
 	"github.com/cerberauth/iamigrate/pkg/httpx"
+	"github.com/cerberauth/iamigrate/pkg/mapping"
 	"github.com/cerberauth/iamigrate/pkg/progress"
 )
 
@@ -55,7 +57,15 @@ type ExportOptions struct {
 	// Limit caps the number of exported users, to try an export on a
 	// sample. Zero means no cap.
 	Limit int
+	// Mapping's export.record strategy, if it has one, sees each user as the
+	// export job returned it, keyed by its user_id, before it is mapped. The
+	// export holds no credentials: Auth0 doesn't return password hashes.
+	Mapping mapping.Mapping
 }
+
+// recordChunk is how many users are gathered before they go through
+// export.record, which sends them in batches of the handler's batch size.
+const recordChunk = 500
 
 // ValidateExportFields reports an error for any name that isn't one of
 // ExportFields (user_id is accepted, as it is always exported).
@@ -192,26 +202,49 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	defer body.Close()
 
 	bar := progress.FromContext(ctx)
+	records, err := exportrecord.New(ctx, opts.Mapping)
+	if err != nil {
+		return manifest, err
+	}
+	var pending []exportUser
+	flush := func() error {
+		kept, dropped, err := exportrecord.Apply(ctx, records, pending, func(e exportUser) string { return e.UserID })
+		pending = pending[:0]
+		if err != nil {
+			return err
+		}
+		manifest.SkippedRecords = append(manifest.SkippedRecords, dropped...)
+		bar.Add(len(dropped))
+		for _, e := range kept {
+			bar.Add(1)
+			u := userFromExport(e, Name)
+			if err := w.WriteUser(u); err != nil {
+				return fmt.Errorf("auth0: writing user %s: %w", u.SourceID, err)
+			}
+			manifest.RecordCount++
+		}
+		return nil
+	}
 	dec := json.NewDecoder(body)
 	for {
 		var e exportUser
 		if err := dec.Decode(&e); err == io.EOF {
-			return manifest, nil
+			return manifest, flush()
 		} else if err != nil {
 			return manifest, fmt.Errorf("auth0: decoding export result: %w", err)
 		}
-		bar.Add(1)
 		if e.UserID == "" {
+			bar.Add(1)
 			manifest.SkippedRecords = append(manifest.SkippedRecords, connector.SkippedRecord{
 				SourceID: "", Reason: "no user_id",
 			})
 			continue
 		}
-		u := userFromExport(e, Name)
-		if err := w.WriteUser(u); err != nil {
-			return manifest, fmt.Errorf("auth0: writing user %s: %w", u.SourceID, err)
+		if pending = append(pending, e); len(pending) >= recordChunk {
+			if err := flush(); err != nil {
+				return manifest, err
+			}
 		}
-		manifest.RecordCount++
 	}
 }
 

@@ -24,6 +24,8 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/hooks/notice"
 )
 
+const cardElementTypeKey = "type"
+
 // Kind is the key of the handler in hooks.yaml.
 const Kind = "teams"
 
@@ -118,17 +120,17 @@ var cardColor = map[notice.Level]string{notice.Good: "Good", notice.Bad: "Attent
 // the detail underneath.
 func Message(n notice.Notice) map[string]any {
 	body := []any{map[string]any{
-		"type": "TextBlock", "text": n.Title, "weight": "Bolder", "size": "Medium", "wrap": true, "color": cardColor[n.Level],
+		cardElementTypeKey: "TextBlock", "text": n.Title, "weight": "Bolder", "size": "Medium", "wrap": true, "color": cardColor[n.Level],
 	}}
 	if len(n.Fields) > 0 {
 		facts := make([]any, len(n.Fields))
 		for i, f := range n.Fields {
 			facts[i] = map[string]any{"title": f.Label, "value": f.Value}
 		}
-		body = append(body, map[string]any{"type": "FactSet", "facts": facts})
+		body = append(body, map[string]any{cardElementTypeKey: "FactSet", "facts": facts})
 	}
 	if n.Footer != "" {
-		body = append(body, map[string]any{"type": "TextBlock", "text": n.Footer, "isSubtle": true, "size": "Small", "wrap": true})
+		body = append(body, map[string]any{cardElementTypeKey: "TextBlock", "text": n.Footer, "isSubtle": true, "size": "Small", "wrap": true})
 	}
 	return map[string]any{
 		"type": "message",

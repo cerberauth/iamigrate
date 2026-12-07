@@ -68,11 +68,16 @@ func newExportServer(t *testing.T, result string, gz bool, finalStatus string) *
 
 func runExport(t *testing.T, s *exportServer, opts auth0.ExportOptions) ([]cmf.User, connector.Manifest, error) {
 	t.Helper()
+	return runExportCtx(t, context.Background(), s, opts)
+}
+
+func runExportCtx(t *testing.T, ctx context.Context, s *exportServer, opts auth0.ExportOptions) ([]cmf.User, connector.Manifest, error) {
+	t.Helper()
 	defer auth0.SetPollIntervalsForTest(time.Millisecond, 5*time.Millisecond)()
 
 	var buf bytes.Buffer
 	w := cmf.NewWriter(&buf)
-	m, err := auth0.New(auth0.NewClient(s.URL, "tok")).Export(context.Background(), w, opts)
+	m, err := auth0.New(auth0.NewClient(s.URL, "tok")).Export(ctx, w, opts)
 	require.NoError(t, w.Close())
 	if err != nil {
 		return nil, m, err
