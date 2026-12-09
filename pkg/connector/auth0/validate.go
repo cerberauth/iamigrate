@@ -3,12 +3,12 @@ package auth0
 import (
 	"encoding/json"
 	"fmt"
-	"net/mail"
 	"regexp"
 	"slices"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/stdformat"
 	"github.com/cerberauth/x/fsx"
 )
 
@@ -22,20 +22,9 @@ const (
 )
 
 // usernameCharPattern matches Auth0's documented allowed username
-// characters: alphanumeric plus _ + - . ! # $ ' ^ ` ~ and @.
+// characters: alphanumeric plus _ + - . ! # $ ' ^ ` ~ and @. No standard
+// defines this set; it's Auth0's own.
 var usernameCharPattern = regexp.MustCompile("^[a-zA-Z0-9_+\\-.!#$'^`~@]+$")
-
-// phonePattern matches E.164: a leading +, then 2-15 digits, the first
-// non-zero.
-var phonePattern = regexp.MustCompile(`^\+[1-9]\d{1,14}$`)
-
-// totpSecretPattern and mfaPhonePattern are the formats Auth0's mfa_factors
-// schema requires: unpadded Base32 for a TOTP secret, and + followed by up
-// to 15 digits for a phone factor.
-var (
-	totpSecretPattern = regexp.MustCompile(`^[A-Z2-7]+$`)
-	mfaPhonePattern   = regexp.MustCompile(`^\+[0-9]{1,15}$`)
-)
 
 // maxMFAFactors is the most mfa_factors entries Auth0 takes for a user.
 const maxMFAFactors = 10
@@ -122,17 +111,17 @@ func (c *Connector) ValidateUser(u cmf.User) []connector.Problem {
 		})
 	}
 	for _, e := range u.Emails {
-		if !validEmail(e.Value) {
+		if !stdformat.IsEmailAddress(e.Value) {
 			problems = append(problems, connector.Problem{
-				SourceID: u.SourceID, Field: "emails", Rule: "invalid email format", Value: e.Value,
+				SourceID: u.SourceID, Field: "emails", Rule: "not an RFC 5322 email address", Value: e.Value,
 			})
 		}
 	}
 
 	for _, p := range u.Phones {
-		if !phonePattern.MatchString(p.Value) {
+		if !stdformat.IsE164(p.Value) {
 			problems = append(problems, connector.Problem{
-				SourceID: u.SourceID, Field: "phones", Rule: "not E.164 format", Value: p.Value,
+				SourceID: u.SourceID, Field: "phones", Rule: "not an ITU-T E.164 number", Value: p.Value,
 			})
 		}
 	}
@@ -190,15 +179,10 @@ func (c *Connector) ValidateUser(u cmf.User) []connector.Problem {
 	return problems
 }
 
-// validEmail reports whether v is a bare address, as Auth0's email format
-// requires, not one with a display name such as "Ann <ann@example.com>".
-func validEmail(v string) bool {
-	a, err := mail.ParseAddress(v)
-	return err == nil && a.Address == v
-}
-
 // mfaFactorProblems checks the factors buildImportUser would send as
-// mfa_factors against the formats and count Auth0's schema allows.
+// mfa_factors against the formats and count Auth0's schema allows: an
+// unpadded RFC 4648 Base32 TOTP secret, an E.164 phone number, and an
+// RFC 5322 email address.
 func mfaFactorProblems(u cmf.User) []connector.Problem {
 	var problems []connector.Problem
 	bad := func(f cmf.MFAFactor, rule string) {
@@ -210,16 +194,16 @@ func mfaFactorProblems(u cmf.User) []connector.Problem {
 	for _, f := range u.MFAFactors {
 		switch f.Type {
 		case cmf.MFATOTP:
-			if !totpSecretPattern.MatchString(f.Value) {
-				bad(f, "not an unpadded Base32 secret")
+			if !stdformat.IsUnpaddedBase32(f.Value) {
+				bad(f, "not an unpadded RFC 4648 Base32 secret")
 			}
 		case cmf.MFASMS:
-			if !mfaPhonePattern.MatchString(f.Value) {
-				bad(f, "not + followed by up to 15 digits")
+			if !stdformat.IsE164(f.Value) {
+				bad(f, "not an ITU-T E.164 number")
 			}
 		case cmf.MFAEmail:
-			if !validEmail(f.Value) {
-				bad(f, "invalid email format")
+			if !stdformat.IsEmailAddress(f.Value) {
+				bad(f, "not an RFC 5322 email address")
 			}
 		default:
 			continue

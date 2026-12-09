@@ -19,6 +19,7 @@ require (
 	github.com/cerberauth/x v0.0.0-20261107180155-4a52fa2eefe1
 	github.com/getargvio/argvio-go v0.6.0
 	github.com/nats-io/nats.go v1.56.0
+	github.com/nyaruka/phonenumbers/v2 v2.1.0
 	github.com/pquerna/otp v1.5.0
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3

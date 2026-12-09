@@ -1,37 +1,37 @@
 ---
 title: Auth0 data rules
-description: The rules user, organization, and role records must meet to be imported into Auth0, with the length limits, regular expressions, and SQL to check your own user database, without iamigrate or Auth0.
+description: The rules user, organization, and role records must meet to be imported into Auth0, with the length limits, the standards their formats follow, regular expressions, and SQL to check your own user database, without iamigrate or Auth0.
 ---
 
 import { Aside } from '@/components/docs';
 
-This page lists every rule a user, organization, or role must meet for Auth0 to accept it, as iamigrate imports it: which fields are required, their minimum and maximum lengths, their format, and which must be unique. Each rule comes with a regular expression or a SQL condition, so you can check your current user database **before** you migrate, without iamigrate and without an Auth0 tenant.
+This page lists every rule a user, organization, or role must meet for Auth0 to accept it, as iamigrate imports it: which fields are required, their minimum and maximum lengths, their format, and which must be unique. Where a standard defines the format, such as RFC 5322 for email addresses or ITU-T E.164 for phone numbers, the rule refers to it, alongside a regular expression for the format's common form. Each rule comes with a SQL condition, so you can check your current user database **before** you migrate, without iamigrate and without an Auth0 tenant.
 
 The rules come from Auth0's documentation: the [bulk import schema](https://auth0.com/docs/manage-users/user-migration/bulk-user-import-schema), the [user profile structure](https://auth0.com/docs/manage-users/user-accounts/user-profiles/user-profile-structure), the [username](https://auth0.com/docs/authenticate/database-connections/require-username) and [metadata](https://auth0.com/docs/manage-users/user-accounts/metadata/metadata-fields-data) pages, and the Management API reference for [users](https://auth0.com/docs/api/management/v2/users/post-users), [organizations](https://auth0.com/docs/api/management/v2/organizations/post-organizations), and [roles](https://auth0.com/docs/api/management/v2/roles/post-roles). Where two of them disagree, this page uses the stricter limit.
 
 <Aside type="caution">
-  The username length can be changed per database connection, up to 128 characters. If your connection allows other lengths, change `{1,15}` in the username rule to your connection's limits, found under `options.validation.username` in `GET /api/v2/connections/{id}`.
+  The username length can be changed per database connection, up to 128 characters. If your connection allows other lengths, change `{1,15}` in the username check of the [SQL query](#find-users-that-break-a-rule) to your connection's limits, found under `options.validation.username` in `GET /api/v2/connections/{id}`.
 </Aside>
 
 ## User rules
 
-Every field iamigrate sends for a user. Lengths count characters, not bytes.
+Every field iamigrate sends for a user. Lengths count characters (Unicode code points), not bytes.
 
 | Auth0 field | Comes from | Required | Length | Format | Unique |
 | --- | --- | --- | --- | --- | --- |
-| `user_id` | Your user ID (the CMF `source_id`), without a leading `auth0\|`. Auth0 adds that prefix, so iamigrate removes it if present, and the length excludes it. | Yes | 1–128 | No whitespace: `^\S+$` | Yes |
-| `email` | The first email | Yes | At most 254, at most 64 before the `@`, at most 63 per domain label | ``^[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$`` | Yes, ignoring case |
-| `username` | The username | Only if the connection requires usernames | 1–15 by default, configurable up to 128 | ``^[A-Za-z0-9_+.!#$'^`~@-]{1,15}$``, and not an email address: `^[^@]+@[^@]+\.[^@]+$` must not match | Yes, ignoring case |
-| `phone_number` | The first phone number | No | 2–16: `+`, then 1 to 15 digits | `^\+[0-9]{1,15}$` | Yes |
+| `user_id` | Your user ID (the CMF `source_id`), without a leading `auth0\|`. Auth0 adds that prefix, so iamigrate removes it if present, and the length excludes it. | Yes | 1–128 | No whitespace | Yes |
+| `email` | The first email | Yes | At most 254, at most 64 before the `@` ([RFC 5321](https://www.rfc-editor.org/rfc/rfc5321#section-4.5.3.1)), at most 63 per domain label ([RFC 1035](https://www.rfc-editor.org/rfc/rfc1035#section-2.3.4)) | An address (`addr-spec`) as defined by [RFC 5322](https://www.rfc-editor.org/rfc/rfc5322#section-3.4.1), with no display name: `jane@example.com`, not `Jane <jane@example.com>`. Regular expression: ``^[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$`` | Yes, ignoring case |
+| `username` | The username | Only if the connection requires usernames | 1–15 by default, configurable up to 128 | Letters `A`–`Z` and `a`–`z`, digits, and `_` `+` `-` `.` `!` `#` `$` `'` `^` `` ` `` `~` `@`. Not an email address. | Yes, ignoring case |
+| `phone_number` | The first phone number | No | At most 15 digits after the `+` | [ITU-T E.164](https://www.itu.int/rec/T-REC-E.164): `+`, the country calling code, then the number, with no spaces or punctuation, such as `+12125550001`: `^\+[1-9][0-9]{1,14}$` | Yes |
 | `given_name` | `profile.given_name` | No | 1–150 | Any UTF-8 | No |
 | `family_name` | `profile.family_name` | No | 1–150 | Any UTF-8 | No |
 | `name` | `profile.name` | No | 1–150 | Any UTF-8 | No |
 | `nickname` | `profile.nickname` | No | 1–300 | Any UTF-8 | No |
-| `picture` | `profile.picture` | No | | A URL: `^https?://\S+$` | No |
+| `picture` | `profile.picture` | No | | An absolute `http` or `https` URI ([RFC 3986](https://www.rfc-editor.org/rfc/rfc3986)): `^https?://\S+$` | No |
 | `user_metadata` | `user_metadata` | No | With `app_metadata`, the whole profile should stay under 10 KB | No key, at any depth, containing `.` or `$` | No |
 | `app_metadata` | `app_metadata` | No | Same as `user_metadata` | Same as `user_metadata`, and none of the reserved keys listed below | No |
-| `password_hash` or `custom_password_hash` | The password hash | No | | bcrypt: `^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$`. Not LDAP `{CRYPT}`: `^\{CRYPT\}` must not match. | No |
-| `mfa_factors` | MFA factors | No | At most 10 factors | TOTP secret: `^[A-Z2-7]+$` (uppercase, unpadded base32)<br />SMS phone number: `^\+[0-9]{1,15}$`<br />Email: same as `email` | No |
+| `password_hash` or `custom_password_hash` | The password hash | No | | bcrypt, in its modular crypt form: `$2a$`, `$2b$`, or `$2y$`, a two-digit cost, `$`, then 53 characters of salt and hash: `^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$`. Not an LDAP `{CRYPT}` value ([RFC 2307](https://www.rfc-editor.org/rfc/rfc2307#section-5.3)): `^\{CRYPT\}` must not match. | No |
+| `mfa_factors` | MFA factors | No | At most 10 factors | TOTP secret: [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-6) Base32, uppercase, without `=` padding: `^[A-Z2-7]+$`, with a length that isn't 1, 3, or 6 more than a multiple of 8<br />SMS phone number: ITU-T E.164, as for `phone_number`: `^\+[1-9][0-9]{1,14}$`<br />Email: same as `email` | No |
 
 The reserved `app_metadata` keys are `__tenant`, `_id`, `blocked`, `clientID`, `created_at`, `email_verified`, `email`, `globalClientID`, `global_client_id`, `identities`, `lastIP`, `lastLogin`, `loginsCount`, `metadata`, `multifactor_last_modified`, `multifactor`, `updated_at`, and `user_id`.
 
@@ -42,7 +42,7 @@ A few things to know:
 - **Upper and lower case:** Auth0 stores emails and usernames lowercased, so `Jane@example.com` and `jane@example.com` are the same email.
 - **Existing users:** without `--upsert`, Auth0 also rejects a user whose email, user ID, username, or phone number matches a user already in the connection.
 - **The 10 KB profile limit is soft:** Auth0 accepts larger profiles for now, but warns that writes to them may start to fail.
-- **The email regular expression is stricter than Auth0's email check:** it rejects addresses with no dot in the domain (`a@b`), and addresses with non-ASCII characters before the `@`. They're rare enough that you'll want to look at them anyway.
+- **The email regular expression is stricter than RFC 5322 and Auth0:** it matches the common form of an address, not every form RFC 5322 allows. It rejects addresses with no dot in the domain (`a@b`), quoted local parts, and non-ASCII characters before the `@`. They're rare enough that you'll want to look at them anyway. `validate` parses addresses as RFC 5322 defines them.
 - **Only the first email and phone number are sent.** Additional ones are dropped, so they don't need to meet these rules.
 
 ## Organization rules
@@ -51,7 +51,7 @@ These apply if you import `organizations.cmf.jsonl`.
 
 | Auth0 field | Required | Length | Format | Unique |
 | --- | --- | --- | --- | --- |
-| `name` | Yes | 1–50 | Lowercase letters, digits, `_`, and `-`: `^[a-z0-9_-]{1,50}$` | Yes |
+| `name` | Yes | 1–50 | Lowercase letters `a`–`z`, digits, `_`, and `-` | Yes |
 | `display_name` | No. iamigrate leaves it out when it's empty, since Auth0 rejects an empty one. | 1–255 | Any | No |
 | `metadata` | No | At most 25 keys. Keys and values: at most 255 each. | Values must be strings | No |
 
@@ -68,7 +68,7 @@ These apply if you import `roles.cmf.jsonl`.
 
 ## Check your database with SQL
 
-The queries below are written for PostgreSQL, against `users`, `organizations`, and `roles` tables with these columns. Replace the table and column names with yours, and remove the conditions for columns you don't have.
+The queries below are written for PostgreSQL, against `users`, `organizations`, and `roles` tables with these columns. Replace the table and column names with yours, and remove the conditions for columns you don't have. PostgreSQL can't parse the standards above, so the queries check each format with its regular expression.
 
 | Column | Content |
 | --- | --- |
@@ -97,8 +97,8 @@ select id, problems from (
          then 'username: 1-15 characters from A-Z a-z 0-9 _ + - . ! # $ '' ^ ` ~ @' end,
     case when username ~ '^[^@]+@[^@]+\.[^@]+$'
          then 'username: email addresses are not allowed' end,
-    case when phone !~ '^\+[0-9]{1,15}$'
-         then 'phone: must be + and 1-15 digits' end,
+    case when phone !~ '^\+[1-9][0-9]{1,14}$'
+         then 'phone: not E.164' end,
     case when char_length(id) > 128 or id ~ '\s'
          then 'id: over 128 characters, or contains whitespace' end,
     case when char_length(given_name) > 150
@@ -115,8 +115,8 @@ select id, problems from (
          then 'password_hash: malformed bcrypt hash' end,
     case when password_hash ~ '^\{CRYPT\}'
          then 'password_hash: LDAP {CRYPT} is not supported' end,
-    case when totp_secret !~ '^[A-Z2-7]+$'
-         then 'totp_secret: not uppercase, unpadded base32' end,
+    case when totp_secret !~ '^[A-Z2-7]+$' or char_length(totp_secret) % 8 in (1, 3, 6)
+         then 'totp_secret: not RFC 4648 Base32, uppercase and unpadded' end,
     case when jsonb_path_exists(user_metadata, 'strict $.** ? (@.type() == "object").keyvalue() ? (@.key like_regex "[.$]")')
            or jsonb_path_exists(app_metadata, 'strict $.** ? (@.type() == "object").keyvalue() ? (@.key like_regex "[.$]")')
          then 'metadata: a key contains . or $' end,
@@ -140,7 +140,7 @@ It returns one row per user that breaks at least one rule, with every rule they 
  id  |                                            problems
 -----+-------------------------------------------------------------------------------------------------
  nm1 | given_name: over 150 characters; family_name: over 150 characters; name: over 150 characters; ...
- t1  | totp_secret: not uppercase, unpadded base32
+ t1  | totp_secret: not RFC 4648 Base32, uppercase and unpadded
  u5  | username: email addresses are not allowed
 ```
 

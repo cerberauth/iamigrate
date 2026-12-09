@@ -172,12 +172,12 @@ checked 200 users against auth0: 0 problem(s)
 Factors marked non-portable in CMF (`webauthn`, `recovery_codes`) are not validation errors. By definition they can't move to any provider, so the import skips them and lists the affected users in the report (see [Step 7](#7-handle-users-that-need-follow-up)).
 
 <Aside type="caution">
-  Auth0 requires SMS factor phone numbers to be `+` followed by up to 15 digits (for example `+12125550001`), and TOTP secrets to be unpadded Base32. iamigrate passes these values through unchanged, so normalize them in your export. `validate` reports values that don't match. Otherwise Auth0 rejects the user with `MFA_FACTORS_FAILED`.
+  Auth0 requires SMS factor phone numbers in [ITU-T E.164](https://www.itu.int/rec/T-REC-E.164) form (for example `+12125550001`), and TOTP secrets in [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-6) Base32, uppercase and without `=` padding. iamigrate passes these values through unchanged, so normalize them in your export. `validate` reports values that don't match. Otherwise Auth0 rejects the user with `MFA_FACTORS_FAILED`.
 </Aside>
 
 ### Check your source database
 
-To find users that break Auth0's rules before you export them, without iamigrate, see [Auth0 data rules](../../data-rules/auth0/). It lists every field with its required status, length limits, format, and uniqueness, as regular expressions and SQL queries you can run against your current user database.
+To find users that break Auth0's rules before you export them, without iamigrate, see [Auth0 data rules](../../data-rules/auth0/). It lists every field with its required status, length limits, format (with the RFC or ITU-T standard it follows, where there is one), and uniqueness, with SQL queries you can run against your current user database.
 
 ## 5. Understand how hashes and factors are translated
 

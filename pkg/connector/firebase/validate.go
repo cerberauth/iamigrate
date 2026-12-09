@@ -3,14 +3,13 @@ package firebase
 import (
 	"encoding/json"
 	"fmt"
-	"net/mail"
-	"regexp"
 	"sort"
 	"unicode/utf8"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
 	iamhash "github.com/cerberauth/iamigrate/pkg/hash"
+	"github.com/cerberauth/iamigrate/pkg/stdformat"
 )
 
 const (
@@ -21,9 +20,6 @@ const (
 	// Firebase accepts.
 	maxClaimsLen = 1000
 )
-
-// e164RE matches an E.164 phone number, the only format Firebase accepts.
-var e164RE = regexp.MustCompile(`^\+[1-9]\d{1,14}$`)
 
 // reservedClaims are the OIDC and Firebase names custom claims can't use.
 var reservedClaims = map[string]bool{
@@ -51,12 +47,13 @@ func (*Connector) ValidateUser(u cmf.User) []connector.Problem {
 		add("emails", "needs an email or a phone number, which Firebase signs users in with", "")
 	}
 	if len(u.Emails) > 0 {
-		if addr, err := mail.ParseAddress(u.Emails[0].Value); err != nil || addr.Address != u.Emails[0].Value {
-			add("emails", "must be a valid email address", u.Emails[0].Value)
+		if !stdformat.IsEmailAddress(u.Emails[0].Value) {
+			add("emails", "must be an RFC 5322 email address", u.Emails[0].Value)
 		}
 	}
-	if len(u.Phones) > 0 && !e164RE.MatchString(u.Phones[0].Value) {
-		add("phones", "must be an E.164 number such as +14155550123", u.Phones[0].Value)
+	// E.164 is the only phone number format Firebase accepts.
+	if len(u.Phones) > 0 && !stdformat.IsE164(u.Phones[0].Value) {
+		add("phones", "must be an ITU-T E.164 number such as +14155550123", u.Phones[0].Value)
 	}
 
 	if len(u.AppMetadata) > 0 {
@@ -82,8 +79,8 @@ func (*Connector) ValidateUser(u cmf.User) []connector.Problem {
 	}
 
 	for _, f := range u.MFAFactors {
-		if f.Type == cmf.MFASMS && f.Portable && !e164RE.MatchString(f.Value) {
-			add("mfa_factors.value", "SMS factor must be an E.164 number such as +14155550123", f.Value)
+		if f.Type == cmf.MFASMS && f.Portable && !stdformat.IsE164(f.Value) {
+			add("mfa_factors.value", "SMS factor must be an ITU-T E.164 number such as +14155550123", f.Value)
 		}
 	}
 

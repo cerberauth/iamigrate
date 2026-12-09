@@ -9,6 +9,7 @@ import (
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/stdformat"
 	"github.com/cerberauth/x/fsx"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -44,6 +45,10 @@ func LoadIdentitySchema(path string) (*IdentitySchema, error) {
 	}
 
 	c := jsonschema.NewCompiler()
+	// Kratos asserts "format" whatever the schema's draft, and checks "tel"
+	// against libphonenumber's numbering plans.
+	c.AssertFormat()
+	c.RegisterFormat(&jsonschema.Format{Name: "tel", Validate: validateTel})
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
 	if err != nil {
 		return nil, fmt.Errorf("kratos: parsing identity schema %s: %w", path, err)
@@ -62,6 +67,16 @@ func LoadIdentitySchema(path string) (*IdentitySchema, error) {
 	}
 
 	return &IdentitySchema{compiled: compiled, identifiers: identifierTraits(raw)}, nil
+}
+
+// validateTel is the JSON Schema "tel" format as Kratos checks it: a number
+// in international form that exists in its country's numbering plan.
+func validateTel(v any) error {
+	s, ok := v.(string)
+	if !ok || stdformat.IsValidPhone(s) {
+		return nil
+	}
+	return fmt.Errorf("not a valid phone number in international form")
 }
 
 // identifierTraits returns the names of every trait under

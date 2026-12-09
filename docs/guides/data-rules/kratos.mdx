@@ -1,11 +1,11 @@
 ---
 title: Ory Kratos data rules
-description: The rules a user record must meet to be imported into Ory Kratos, with the length limits, regular expressions, and SQL to check your own user database, without iamigrate or Kratos.
+description: The rules a user record must meet to be imported into Ory Kratos, with the length limits, the standards their formats follow, regular expressions, and SQL to check your own user database, without iamigrate or Kratos.
 ---
 
 import { Aside } from '@/components/docs';
 
-This page lists every rule a user must meet for Kratos to accept them, as iamigrate imports them: which fields are required, their minimum and maximum lengths, their format, and which must be unique. Each rule comes with a regular expression or a SQL condition, so you can check your current user database **before** you migrate, without iamigrate and without a Kratos instance.
+This page lists every rule a user must meet for Kratos to accept them, as iamigrate imports them: which fields are required, their minimum and maximum lengths, their format, and which must be unique. Where a standard defines the format, such as RFC 5322 for email addresses or ITU-T E.164 for phone numbers, the rule refers to it, alongside a regular expression for the format's common form. Each rule comes with a SQL condition, so you can check your current user database **before** you migrate, without iamigrate and without a Kratos instance.
 
 The rules were tested against Kratos v1.3.1 on PostgreSQL, with an identity schema like the one in [Check the identity schema](../../import/kratos/#check-the-identity-schema): an `email` trait with `"format": "email"`, a `username` trait, and a `phone` trait with `"format": "tel"`, all three marked as password identifiers.
 
@@ -15,17 +15,17 @@ The rules were tested against Kratos v1.3.1 on PostgreSQL, with an identity sche
 
 ## Field rules
 
-Every field iamigrate writes to a Kratos identity. Lengths count characters, not bytes, except for the request size.
+Every field iamigrate writes to a Kratos identity. Lengths count characters (Unicode code points), not bytes, except for the request size.
 
 | Kratos field | Comes from | Required | Length | Format | Unique |
 | --- | --- | --- | --- | --- | --- |
-| `traits.email` | The first email | At least one of email, username, or phone number. Your schema may require a specific one. | At most 254, at most 64 before the `@`, at most 63 per domain label | ``^[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$`` | Yes, across all three identifiers, ignoring case |
+| `traits.email` | The first email | At least one of email, username, or phone number. Your schema may require a specific one. | At most 254, at most 64 before the `@` ([RFC 5321](https://www.rfc-editor.org/rfc/rfc5321#section-4.5.3.1)), at most 63 per domain label ([RFC 1035](https://www.rfc-editor.org/rfc/rfc1035#section-2.3.4)) | An address (`addr-spec`) as defined by [RFC 5322](https://www.rfc-editor.org/rfc/rfc5322#section-3.4.1), whose domain is a host name as defined by [RFC 1123](https://www.rfc-editor.org/rfc/rfc1123#section-2.1): ASCII letters, digits, and hyphens. Regular expression: ``^[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$`` | Yes, across all three identifiers, ignoring case |
 | `traits.username` | The username | Same as email | 1–255 | Any characters, with no leading or trailing whitespace | Same as email |
-| `traits.phone` | The first phone number | Same as email | 3–16: `+`, then up to 15 digits | E.164: `^\+[1-9][0-9]{1,14}$`, and a number that exists in its country's numbering plan | Same as email |
+| `traits.phone` | The first phone number | Same as email | At most 15 digits after the `+` | [ITU-T E.164](https://www.itu.int/rec/T-REC-E.164): `+`, the country calling code, then the number, such as `+33612345678`: `^\+[1-9][0-9]{1,14}$`. The number must exist in its country's numbering plan, as Google's [libphonenumber](https://github.com/google/libphonenumber) checks it. | Same as email |
 | Other traits | Each `user_metadata` key | No | Counted in the request size | Any key except `email`, `username`, and `phone` | No |
 | `metadata_public` | `user_metadata` | No | Counted in the request size | | No |
 | `metadata_admin` | `app_metadata` | No | Counted in the request size | | No |
-| `hashed_password` | The password hash | No | | bcrypt: `^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$`<br />argon2id: `^\$argon2id\$v=19\$m=[0-9]+,t=[0-9]+,p=[0-9]+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$` | No |
+| `hashed_password` | The password hash | No | | bcrypt, in its modular crypt form: `$2a$`, `$2b$`, or `$2y$`, a two-digit cost, `$`, then 53 characters of salt and hash: `^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$`<br />Argon2id ([RFC 9106](https://www.rfc-editor.org/rfc/rfc9106)) version 19, in [PHC string format](https://github.com/P-H-C/phc-string-format/blob/master/phc-sf-spec.md) with an unpadded Base64 salt and hash: `$argon2id$v=19$m=<memory>,t=<iterations>,p=<parallelism>$<salt>$<hash>`, matching `^\$argon2id\$v=19\$m=[0-9]+,t=[0-9]+,p=[0-9]+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$` | No |
 | Whole identity | | | The request creating it must be at most 5 MiB (5,242,880 bytes). `user_metadata` counts twice, since it's sent as traits and as `metadata_public`. | | |
 
 What happens when a rule is broken:
@@ -38,14 +38,14 @@ What happens when a rule is broken:
 
 A few more things to know:
 
-- **Phone numbers:** Kratos accepts `+33 6 12 34 56 78` and `+1-202-555-0143`, but stores them as written, so the same number written two ways becomes two identifiers, and two users can end up with one number. Store numbers in E.164. Kratos also rejects numbers outside their country's numbering plan, which no regular expression can check: `+10005550100` matches the expression, but no US area code starts with `0`. To check this before migrating, run your numbers through a [libphonenumber](https://github.com/google/libphonenumber) port in your language of choice.
+- **Phone numbers:** Kratos accepts `+33 6 12 34 56 78` and `+1-202-555-0143`, but stores them as written, so the same number written two ways becomes two identifiers, and two users can end up with one number. Store numbers in E.164. Kratos also rejects numbers outside their country's numbering plan, which the SQL check can't see: `+10005550100` is well-formed E.164, but no US area code starts with `0`. To check this before migrating, run your numbers through a libphonenumber port in your language of choice. `validate --schema-file` does this for every trait declared with `"format": "tel"`.
 - **Password hashes:** Kratos itself also verifies PBKDF2, scrypt, Firebase scrypt, MD5, salted SHA, SSHA, crypt(3), and HMAC hashes (see [Ory's import guide](https://www.ory.com/docs/kratos/manage-identities/import-user-accounts-identities)). Only iamigrate's translation is limited to bcrypt and argon2id.
-- **The email regular expression is stricter than Kratos:** it rejects addresses with no dot in the domain (`a@b`), and addresses with non-ASCII characters or quotes before the `@`. Kratos accepts all three, but they're rare enough that you'll want to look at them anyway.
+- **The email regular expression is stricter than RFC 5322 and Kratos:** it matches the common form of an address, not every form RFC 5322 allows. It rejects addresses with no dot in the domain (`a@b`), quoted local parts, and non-ASCII characters before the `@`. Kratos accepts all three, but they're rare enough that you'll want to look at them anyway.
 - **Trait keys** have no restrictions: dots, `$`, spaces, and even an empty key are accepted.
 
 ## Check your database with SQL
 
-The queries below are written for PostgreSQL, against a `users` table with these columns. Replace the table and column names with yours, and remove the conditions for columns you don't have.
+The queries below are written for PostgreSQL, against a `users` table with these columns. Replace the table and column names with yours, and remove the conditions for columns you don't have. PostgreSQL can't parse the standards above, so the queries check each format with its regular expression.
 
 | Column | Content |
 | --- | --- |
