@@ -185,3 +185,52 @@ func TestValidateUserMetadataIdentifierKeys(t *testing.T) {
 	// app_metadata goes to metadata_admin, not the traits.
 	require.Empty(t, c.ValidateUser(cmf.User{SourceID: "u3", AppMetadata: map[string]any{"email": "x"}}))
 }
+
+// TestValidateUserSchemaFormats checks the trait formats as Kratos asserts
+// them, whatever the schema's draft: "email", and "tel" against
+// libphonenumber's numbering plans.
+func TestValidateUserSchemaFormats(t *testing.T) {
+	const schemaJSON = `{
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"traits": {
+				"type": "object",
+				"properties": {
+					"email": {"type": "string", "format": "email"},
+					"phone": {"type": "string", "format": "tel"}
+				}
+			}
+		}
+	}`
+	path := filepath.Join(t.TempDir(), "identity.schema.json")
+	require.NoError(t, os.WriteFile(path, []byte(schemaJSON), 0o600))
+	schema, err := LoadIdentitySchema(path)
+	require.NoError(t, err)
+	c := &Connector{IdentitySchema: schema}
+
+	tests := []struct {
+		name  string
+		user  cmf.User
+		valid bool
+	}{
+		{"E.164 number", cmf.User{Phones: []cmf.Contact{{Value: "+33612345678"}}}, true},
+		{"international number with spaces", cmf.User{Phones: []cmf.Contact{{Value: "+33 6 12 34 56 78"}}}, true},
+		{"number outside its numbering plan", cmf.User{Phones: []cmf.Contact{{Value: "+10005550100"}}}, false},
+		{"national number", cmf.User{Phones: []cmf.Contact{{Value: "0612345678"}}}, false},
+		{"email", cmf.User{Emails: []cmf.Contact{{Value: "ann@example.com"}}}, true},
+		{"not an email", cmf.User{Emails: []cmf.Contact{{Value: "not-an-email"}}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.user.SourceID = "u1"
+			problems := c.ValidateUser(tt.user)
+			if tt.valid {
+				require.Empty(t, problems)
+				return
+			}
+			require.Len(t, problems, 1)
+			require.Equal(t, "fails identity schema", problems[0].Rule)
+		})
+	}
+}

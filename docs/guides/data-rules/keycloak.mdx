@@ -1,11 +1,11 @@
 ---
 title: Keycloak data rules
-description: The rules a user record must meet to be imported into Keycloak, with the length limits, regular expressions, and SQL to check your own user database, without iamigrate or Keycloak.
+description: The rules a user record must meet to be imported into Keycloak, with the length limits, the standards their formats follow, regular expressions, and SQL to check your own user database, without iamigrate or Keycloak.
 ---
 
 import { Aside } from '@/components/docs';
 
-This page lists every rule a user must meet for Keycloak to accept them, as iamigrate imports them: which fields are required, their minimum and maximum lengths, their format, and which must be unique. Each rule comes with a regular expression or a SQL condition, so you can check your current user database **before** you migrate, without iamigrate and without a Keycloak instance.
+This page lists every rule a user must meet for Keycloak to accept them, as iamigrate imports them: which fields are required, their minimum and maximum lengths, their format, and which must be unique. Where a standard defines the format, such as RFC 5322 for email addresses or RFC 4648 for Base32, the rule refers to it, alongside a regular expression for the format's common form. Each rule comes with a SQL condition, so you can check your current user database **before** you migrate, without iamigrate and without a Keycloak instance.
 
 The rules were tested against Keycloak 26 with a new realm's default settings: the default user profile, unmanaged attributes enabled, email login allowed, and duplicate emails not allowed.
 
@@ -15,20 +15,20 @@ The rules were tested against Keycloak 26 with a new realm's default settings: t
 
 ## Field rules
 
-Every field iamigrate writes to a Keycloak user. Lengths count characters, not bytes.
+Every field iamigrate writes to a Keycloak user. Lengths count characters (Unicode code points), not bytes.
 
 | Keycloak field | Comes from | Required | Length | Format | Unique |
 | --- | --- | --- | --- | --- | --- |
-| `username` | The username, else the first email, else the first phone number | Yes | 3–255 | Latin letters (accents allowed), digits, and `+` `-` `.` `_` `@`: `^[A-Za-z0-9À-ÖØ-öø-ɏ+._@-]+$` | Yes, ignoring case, and also against other users' emails |
-| `email` | The first email | No | At most 255, at most 64 before the `@`, at most 63 per domain label | ``^[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$`` | Yes, ignoring case, and also against other users' usernames |
-| `firstName` | `given_name` | No | 0–255 | No forbidden character: `[]<>&"$%!#?§;*~/\\\|^=[{}()[:cntrl:]]` must not match | No |
+| `username` | The username, else the first email, else the first phone number | Yes | 3–255 | Latin letters, including accented ones (Unicode's Latin-1 Supplement and Latin Extended-A and -B, `À` to `ɏ`), digits, and `+` `-` `.` `_` `@` | Yes, ignoring case, and also against other users' emails |
+| `email` | The first email | No | At most 255, at most 64 before the `@` ([RFC 5321](https://www.rfc-editor.org/rfc/rfc5321#section-4.5.3.1)), at most 63 per domain label ([RFC 1035](https://www.rfc-editor.org/rfc/rfc1035#section-2.3.4)) | An address (`addr-spec`) as defined by [RFC 5322](https://www.rfc-editor.org/rfc/rfc5322#section-3.4.1), with no display name. Regular expression: ``^[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{\|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$`` | Yes, ignoring case, and also against other users' usernames |
+| `firstName` | `given_name` | No | 0–255 | None of `<` `>` `&` `"` `$` `%` `!` `#` `?` `§` `;` `*` `~` `/` `\` `\|` `^` `=` `[` `]` `{` `}` `(` `)`, and no control characters (Unicode category `Cc`) | No |
 | `lastName` | `family_name` | No | 0–255 | Same as `firstName` | No |
 | `phoneNumber` attribute | The first phone number | No | At most 2,048 | Not checked by Keycloak | No |
 | `locale` attribute | `profile.locale` | No | At most 2,048 | Not checked by Keycloak | No |
 | `picture` attribute | `profile.picture` | No | At most 2,048 | Not checked by Keycloak | No |
 | Other attributes | Each `user_metadata` and `app_metadata` key | No | Name: at most 255. Each value: at most 2,048. | Any name except `username`, `email`, `firstName`, and `lastName` | No |
-| Password credential | The password hash | No | | PBKDF2: `^\$pbkdf2-(sha1\|sha256\|sha512)\$i=[0-9]+\$[A-Za-z0-9+/.]+=*\$[A-Za-z0-9+/.]+=*$`<br />Argon2: `^\$argon2(id\|i)\$v=(19\|16)\$m=[0-9]+,t=[0-9]+,p=[0-9]+\$[A-Za-z0-9+/]+=*\$[A-Za-z0-9+/]+=*$` | No |
-| OTP credential | The TOTP secret | No | | Base32, ignoring case and spaces: `^[A-Z2-7]+=*$` after uppercasing and removing spaces | No |
+| Password credential | The password hash | No | | In [PHC string format](https://github.com/P-H-C/phc-string-format/blob/master/phc-sf-spec.md), with a Base64 salt and hash:<br />PBKDF2 ([RFC 8018](https://www.rfc-editor.org/rfc/rfc8018#section-5.2)) with SHA-1, SHA-256, or SHA-512: `$pbkdf2-sha256$i=<iterations>$<salt>$<hash>`, matching `^\$pbkdf2-(sha1\|sha256\|sha512)\$i=[0-9]+\$[A-Za-z0-9+/.]+=*\$[A-Za-z0-9+/.]+=*$`<br />Argon2i or Argon2id ([RFC 9106](https://www.rfc-editor.org/rfc/rfc9106)), version 16 or 19: `$argon2id$v=19$m=<memory>,t=<iterations>,p=<parallelism>$<salt>$<hash>`, matching `^\$argon2(id\|i)\$v=(19\|16)\$m=[0-9]+,t=[0-9]+,p=[0-9]+\$[A-Za-z0-9+/]+=*\$[A-Za-z0-9+/]+=*$` | No |
+| OTP credential | The TOTP secret | No | | [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-6) Base32. Case, spaces, and `=` padding are ignored: `^[A-Z2-7]+=*$` after uppercasing and removing spaces. | No |
 
 What happens when a rule is broken:
 
@@ -42,11 +42,11 @@ A few more things to know:
 - **Users with no username** get their email as their username, so their email must also meet the username rules. An email such as `o'neil@example.com` is valid, but breaks the username rules because of the apostrophe. Phone-only users get their phone number as their username: `+33612345678` works, `+33 6 12 34 56 78` doesn't.
 - **Metadata values:** a string becomes one attribute value, a list of strings becomes one value per element, and anything else (numbers, booleans, objects, mixed lists) becomes a single JSON-encoded value. The 2,048 limit applies to each of those values.
 - **Names** can be empty, and can contain letters of any script, digits, spaces, and `'` `-` `.` `,` `:` `@` `_` `` ` `` `+`.
-- **The email regular expression is stricter than Keycloak** in two ways: it rejects addresses with no dot in the domain (`a@b`), and addresses with non-ASCII characters before the `@`. Keycloak accepts both, but they're rare enough that you'll want to look at them anyway. The username expression also rejects a few symbols Keycloak accepts, such as `×` and `÷`.
+- **The email regular expression is stricter than RFC 5322 and Keycloak:** it matches the common form of an address, not every form RFC 5322 allows. It rejects addresses with no dot in the domain (`a@b`), quoted local parts, and non-ASCII characters before the `@`. Keycloak accepts them, but they're rare enough that you'll want to look at them anyway. The SQL username check also rejects a few symbols Keycloak accepts, such as `×` and `÷`.
 
 ## Check your database with SQL
 
-The queries below are written for PostgreSQL, against a `users` table with these columns. Replace the table and column names with yours, and remove the conditions for columns you don't have.
+The queries below are written for PostgreSQL, against a `users` table with these columns. Replace the table and column names with yours, and remove the conditions for columns you don't have. PostgreSQL can't parse the standards above, so the queries check each format with its regular expression.
 
 | Column | Content |
 | --- | --- |
@@ -95,7 +95,7 @@ select id, problems from (
           and password_hash !~ '^\$argon2(id|i)\$v=(19|16)\$m=[0-9]+,t=[0-9]+,p=[0-9]+\$[A-Za-z0-9+/]+=*\$[A-Za-z0-9+/]+=*$'
          then 'password_hash: not pbkdf2 or argon2, user must reset their password' end,
     case when upper(replace(totp_secret, ' ', '')) !~ '^[A-Z2-7]+=*$'
-         then 'totp_secret: not base32' end
+         then 'totp_secret: not RFC 4648 Base32' end
   ) as problems
   from users
 ) checked

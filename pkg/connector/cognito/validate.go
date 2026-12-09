@@ -1,12 +1,12 @@
 package cognito
 
 import (
-	"net/mail"
 	"regexp"
 	"unicode/utf8"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/stdformat"
 )
 
 // maxUsernameLen is the longest username Cognito accepts.
@@ -15,10 +15,6 @@ const maxUsernameLen = 128
 // usernameRE matches a Cognito username: letters, marks, symbols, numbers
 // and punctuation, so no whitespace.
 var usernameRE = regexp.MustCompile(`^[\p{L}\p{M}\p{S}\p{N}\p{P}]+$`)
-
-// e164RE matches an E.164 phone number, the only format Cognito accepts for
-// phone_number.
-var e164RE = regexp.MustCompile(`^\+[1-9]\d{1,14}$`)
 
 // ValidateUser applies Cognito's user rules to u, offline: that it has
 // something to be created under, the format of that username, of its email
@@ -42,12 +38,13 @@ func (*Connector) ValidateUser(u cmf.User) []connector.Problem {
 	}
 
 	if len(u.Emails) > 0 {
-		if addr, err := mail.ParseAddress(u.Emails[0].Value); err != nil || addr.Address != u.Emails[0].Value {
-			add("emails", "must be a valid email address", u.Emails[0].Value)
+		if !stdformat.IsEmailAddress(u.Emails[0].Value) {
+			add("emails", "must be an RFC 5322 email address", u.Emails[0].Value)
 		}
 	}
-	if len(u.Phones) > 0 && !e164RE.MatchString(u.Phones[0].Value) {
-		add("phones", "must be an E.164 number such as +14155550123", u.Phones[0].Value)
+	// E.164 is the only format Cognito accepts for phone_number.
+	if len(u.Phones) > 0 && !stdformat.IsE164(u.Phones[0].Value) {
+		add("phones", "must be an ITU-T E.164 number such as +14155550123", u.Phones[0].Value)
 	}
 	return problems
 }

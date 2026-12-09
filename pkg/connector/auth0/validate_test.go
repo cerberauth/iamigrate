@@ -34,9 +34,9 @@ func TestConnectorValidateUser(t *testing.T) {
 			wantRule: "required (Auth0 bulk import requires an email)",
 		},
 		{
-			name:     "invalid email format",
+			name:     "not an RFC 5322 email address",
 			user:     cmf.User{SourceID: "u3", Emails: []cmf.Contact{{Value: "not-an-email"}}},
-			wantRule: "invalid email format",
+			wantRule: "not an RFC 5322 email address",
 		},
 		{
 			name: "invalid phone format",
@@ -45,7 +45,7 @@ func TestConnectorValidateUser(t *testing.T) {
 				Emails:   []cmf.Contact{{Value: "a@example.com"}},
 				Phones:   []cmf.Contact{{Value: "0123456789"}},
 			},
-			wantRule: "not E.164 format",
+			wantRule: "not an ITU-T E.164 number",
 		},
 		{
 			name: "valid phone format",
@@ -86,7 +86,7 @@ func TestConnectorValidateUser(t *testing.T) {
 		{
 			name:     "email with a display name",
 			user:     cmf.User{SourceID: "u11", Emails: []cmf.Contact{{Value: "Ann <a@example.com>"}}},
-			wantRule: "invalid email format",
+			wantRule: "not an RFC 5322 email address",
 		},
 		{
 			name:     "reserved app_metadata key",
@@ -106,14 +106,14 @@ func TestConnectorValidateUser(t *testing.T) {
 			user: cmf.User{SourceID: "u14", Emails: []cmf.Contact{{Value: "a@example.com"}}, MFAFactors: []cmf.MFAFactor{
 				{Type: cmf.MFATOTP, Value: "jbswy3dpehpk3pxp======", Portable: true},
 			}},
-			wantRule: "not an unpadded Base32 secret",
+			wantRule: "not an unpadded RFC 4648 Base32 secret",
 		},
 		{
 			name: "SMS factor without +",
 			user: cmf.User{SourceID: "u15", Emails: []cmf.Contact{{Value: "a@example.com"}}, MFAFactors: []cmf.MFAFactor{
 				{Type: cmf.MFASMS, Value: "2125550001", Portable: true},
 			}},
-			wantRule: "not + followed by up to 15 digits",
+			wantRule: "not an ITU-T E.164 number",
 		},
 		{
 			name: "more than 10 MFA factors",
