@@ -8,7 +8,7 @@
 #   docker compose -f .docker/localstack/docker-compose.yml down -v
 services:
   localstack:
-    image: localstack/localstack:4.4
+    image: localstack/localstack:4.14
     environment:
       - SERVICES=sqs,sns,events
       - DEBUG=0
