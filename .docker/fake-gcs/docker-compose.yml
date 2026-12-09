@@ -7,7 +7,7 @@
 #   docker compose -f .docker/fake-gcs/docker-compose.yml down -v
 services:
   fake-gcs:
-    image: fsouza/fake-gcs-server:1.52.2
+    image: fsouza/fake-gcs-server:1.56.1
     command: ["-scheme", "http", "-port", "4443", "-public-host", "127.0.0.1:4443", "-backend", "memory"]
     entrypoint: ["/bin/fake-gcs-server"]
     ports:
