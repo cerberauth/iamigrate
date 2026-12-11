@@ -104,6 +104,10 @@ type Options struct {
 	// Logger receives the errors a background run ends with; slog's default
 	// if nil.
 	Logger *slog.Logger
+
+	// OnFinished, if set, is called with each job a background run took to
+	// a final state, whoever started it.
+	OnFinished func(*jobs.Job)
 }
 
 // Server serves jobs over HTTP and runs them in the background.
@@ -130,6 +134,13 @@ func New(ctx context.Context, runner *jobs.Runner, opts Options) *Server {
 		log = slog.Default()
 	}
 	return &Server{runner: runner, opts: opts, log: log, ctx: ctx, running: map[string]bool{}}
+}
+
+// Running returns how many jobs this server is running now.
+func (s *Server) Running() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.running)
 }
 
 // Wait blocks until the background runs have returned, which they do soon
@@ -263,7 +274,10 @@ func (s *Server) Start(id string) bool {
 		}()
 		// A step's failure is the job's outcome, recorded on it; what Run
 		// returns is only that it couldn't carry on.
-		_, err := s.runner.Run(s.ctx, id)
+		j, err := s.runner.Run(s.ctx, id)
+		if err == nil && j != nil && j.State.Terminal() && s.opts.OnFinished != nil {
+			s.opts.OnFinished(j)
+		}
 		switch {
 		case err == nil || s.ctx.Err() != nil:
 		case errors.Is(err, jobs.ErrLocked):

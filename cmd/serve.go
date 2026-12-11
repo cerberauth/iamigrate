@@ -18,6 +18,8 @@ import (
 	"github.com/cerberauth/iamigrate/internal/jobs/gcsstore"
 	"github.com/cerberauth/iamigrate/internal/jobs/s3store"
 	"github.com/cerberauth/iamigrate/internal/watch"
+	"github.com/getargvio/argvio-go"
+	"github.com/getargvio/argvio-go/cobrasdk"
 	"github.com/spf13/cobra"
 )
 
@@ -70,7 +72,7 @@ func newServeCmd() *cobra.Command {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 
-			opts := api.Options{Validate: checkJobParams, Token: token}
+			opts := api.Options{Validate: checkJobParams, Token: token, OnFinished: recordServeJob}
 			var srv *api.Server
 			var watchers *watch.Set
 			if watchPath != "" {
@@ -91,7 +93,18 @@ func newServeCmd() *cobra.Command {
 				opts.Watchers = watchers.Status
 			}
 			srv = api.New(ctx, runner, opts)
-			httpSrv := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+			activeServer.Store(srv)
+			defer activeServer.Store(nil)
+			argvio.ServiceFromContext(cmd.Context()).ReportSettings(ctx, serveSettingsInput{
+				store:     store,
+				token:     token != "",
+				loopback:  isLoopback(listen),
+				hooks:     hooksPath != "",
+				execHooks: allowExec,
+				watch:     watchPath != "",
+				rescan:    rescan > 0,
+			}.settings())
+			httpSrv := &http.Server{Handler: withServeOperations(srv.Handler()), ReadHeaderTimeout: 10 * time.Second}
 			serveErr := make(chan error, 1)
 			go func() { serveErr <- httpSrv.Serve(ln) }()
 			fmt.Fprintf(cmd.OutOrStdout(), "listening on http://%s\n", ln.Addr())
@@ -142,6 +155,7 @@ func newServeCmd() *cobra.Command {
 	cmd.Flags().StringVar(&watchPath, "watch", "", "watchers.yaml path: watchers that start a job from a template for each new object in a bucket")
 	cmd.Flags().BoolVar(&allowExec, "allow-exec-hooks", false, "let --hooks declare exec handlers, which run a local program as this process's user")
 	cmd.Flags().StringVar(&hooksPath, "hooks", "", "hooks.yaml path: the hooks every job fires, and the handlers job mappings can delegate strategies to")
+	cobrasdk.MarkService(cmd, serveServiceOptions()...)
 	return cmd
 }
 

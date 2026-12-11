@@ -17,7 +17,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.53.3
 	github.com/brianvoe/gofakeit/v7 v7.17.1
 	github.com/cerberauth/x v0.0.0-20261107180155-4a52fa2eefe1
-	github.com/getargvio/argvio-go v0.6.0
+	github.com/getargvio/argvio-go v0.7.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/nyaruka/phonenumbers/v2 v2.1.0
 	github.com/pquerna/otp v1.5.0

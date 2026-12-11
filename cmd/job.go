@@ -525,15 +525,20 @@ func printJob(w io.Writer, j *jobs.Job) {
 var jobRuns = argvio.NewCounter("job.run", argvio.Dims("state", "failed_in", "runner"))
 
 func recordJobRun(ctx context.Context, j *jobs.Job, remote bool) {
-	states := []string{string(jobs.Queued), string(jobs.Exporting), string(jobs.Validating),
-		string(jobs.Importing), string(jobs.Verifying), string(jobs.Done), string(jobs.Failed)}
-	failedIn := "none"
-	if j.State == jobs.Failed {
-		failedIn = telemetryx.Vocab(string(j.FailedIn), states...)
-	}
+	state, failedIn := jobOutcome(j)
 	runner := "local"
 	if remote {
 		runner = "server"
 	}
-	jobRuns.Add(ctx, 1, telemetryx.Vocab(string(j.State), states...), failedIn, runner)
+	jobRuns.Add(ctx, 1, state, failedIn, runner)
+}
+
+func jobOutcome(j *jobs.Job) (state, failedIn string) {
+	states := []string{string(jobs.Queued), string(jobs.Exporting), string(jobs.Validating),
+		string(jobs.Importing), string(jobs.Verifying), string(jobs.Done), string(jobs.Failed)}
+	failedIn = "none"
+	if j.State == jobs.Failed {
+		failedIn = telemetryx.Vocab(string(j.FailedIn), states...)
+	}
+	return telemetryx.Vocab(string(j.State), states...), failedIn
 }
