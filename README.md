@@ -84,7 +84,7 @@ export SQL_DSN="file:./app.db?mode=ro"
 iamigrate export --source sql --driver sqlite --query "SELECT id, mail, pw FROM users" --mapping mapping.yaml --out ./export/
 ```
 
-Binary columns come through as bytes (read as hex), so hashes and salts stored as `BLOB` are described like a flat file's. An optional `--memberships-query` (`user_id`, `organization`, `role`) fills the users' memberships. See [Export users from a SQL database](docs/guides/export/sql.mdx).
+Binary columns come through as bytes (read as hex), so hashes and salts stored as `BLOB` are described like a flat file's. An optional `--memberships-query` (`user_id`, `organization`, `role`) fills the users' memberships. See [Export users from a SQL database](https://www.cerberauth.com/docs/iamigrate/guides/export/sql/).
 
 ## Migrating with Ory Kratos
 
@@ -190,7 +190,7 @@ iamigrate diff cognito --in ./fixtures/users.cmf.jsonl.gz \
 
 Users that must keep their password can instead be migrated on their first
 sign-in by a Migrate user Lambda trigger, which iamigrate doesn't deploy. See
-[Import users into AWS Cognito](docs/guides/import/cognito.mdx).
+[Import users into AWS Cognito](https://www.cerberauth.com/docs/iamigrate/guides/import/cognito/).
 
 ## Exporting from Auth0
 
@@ -198,7 +198,7 @@ Auth0 can also be a source: `export --source auth0` runs a user export job and
 writes every user of the tenant into CMF, with only the attributes you pick.
 It can't export password hashes, which Auth0 never returns through its API, so
 users come out without a password; getting the hashes takes a request to Auth0
-support (see the [export guide](docs/guides/export/auth0.mdx)).
+support (see the [export guide](https://www.cerberauth.com/docs/iamigrate/guides/export/auth0/)).
 
 ```sh
 export AUTH0_DOMAIN=your-tenant.us.auth0.com
@@ -211,7 +211,7 @@ iamigrate export --source auth0 --fields email,email_verified,given_name,family_
 Azure AD B2C is a source only: `export --source azure-ad-b2c` pages through a
 tenant's users with Microsoft Graph and writes them into CMF. Graph never
 returns password hashes, so users come out without a password and will have to
-reset it (see the [export guide](docs/guides/export/azure-ad-b2c.mdx)). The app
+reset it (see the [export guide](https://www.cerberauth.com/docs/iamigrate/guides/export/azure-ad-b2c/)). The app
 registration needs the `User.Read.All` application permission.
 
 ```sh
@@ -234,7 +234,7 @@ iamigrate job run "$id"      # run it, or resume it after an interruption
 iamigrate job status "$id"
 ```
 
-See the [`job` reference](docs/reference/cli/job.mdx).
+See the [`job` reference](https://www.cerberauth.com/docs/iamigrate/reference/cli/job/).
 
 ## Hooks
 
@@ -268,9 +268,9 @@ strategies:
 iamigrate job --hooks hooks.yaml run "$id"
 ```
 
-With no hooks configured, nothing changes. See the [hooks reference](docs/reference/hooks/index.mdx)
+With no hooks configured, nothing changes. See the [hooks reference](https://www.cerberauth.com/docs/iamigrate/reference/hooks/)
 for every event and strategy, the request format and how to verify its
-signature, and the [`mapping.yaml` reference](docs/reference/mapping.mdx).
+signature, and the [`mapping.yaml` reference](https://www.cerberauth.com/docs/iamigrate/reference/mapping/).
 
 ## Telemetry
 
