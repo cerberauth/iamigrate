@@ -384,3 +384,31 @@ func TestInfoListsWatchers(t *testing.T) {
 	resp.Body.Close()
 	require.Equal(t, http.StatusNotFound, resp.StatusCode, "only / itself")
 }
+
+func TestOnFinishedReportsEachJobTakenToAFinalState(t *testing.T) {
+	finished := make(chan *jobs.Job, 2)
+	c, _ := newTestServer(t, jobs.Steps{
+		Import: func(_ context.Context, j *jobs.Job) error {
+			if j.Params["users"] == "bad.jsonl" {
+				return errors.New("boom")
+			}
+			j.Report = &connector.ImportReport{Succeeded: []string{"u1"}}
+			return nil
+		},
+	}, api.Options{OnFinished: func(j *jobs.Job) { finished <- j }})
+	ctx := context.Background()
+
+	for _, users := range []string{"ok.jsonl", "bad.jsonl"} {
+		j, err := c.Create(ctx, map[string]string{"users": users})
+		require.NoError(t, err)
+		_, err = c.Wait(ctx, j.ID, 5*time.Millisecond, nil)
+		require.NoError(t, err)
+		select {
+		case got := <-finished:
+			require.Equal(t, j.ID, got.ID)
+			require.True(t, got.State.Terminal())
+		case <-time.After(5 * time.Second):
+			t.Fatal("OnFinished was not called")
+		}
+	}
+}

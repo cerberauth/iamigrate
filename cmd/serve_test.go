@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cerberauth/iamigrate/internal/api"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
 
@@ -90,9 +91,13 @@ func runCLI(t *testing.T, args ...string) string {
 // extra flags given, until the test ends, and returns its URL.
 func startServe(t *testing.T, dir string, flags ...string) string {
 	t.Helper()
+	return startServeOn(t, newRootCmd(), dir, flags...)
+}
+
+func startServeOn(t *testing.T, root *cobra.Command, dir string, flags ...string) string {
+	t.Helper()
 	ctx, stop := context.WithCancel(context.Background())
 	out := &syncBuffer{}
-	root := newRootCmd()
 	root.SetOut(out)
 	root.SetErr(&bytes.Buffer{})
 	root.SetArgs(append([]string{"serve", "--listen", "127.0.0.1:0", "--store", dir}, flags...))
