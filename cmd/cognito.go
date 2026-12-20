@@ -1,10 +1,12 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"os"
 
 	"github.com/cerberauth/iamigrate/pkg/connector/cognito"
+	"github.com/cerberauth/iamigrate/pkg/secret"
 	"github.com/spf13/cobra"
 )
 
@@ -26,8 +28,8 @@ func (f *cognitoFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.userPoolID, "user-pool-id", "", "Cognito user pool ID, e.g. eu-west-1_AbCdEfGhI (or $COGNITO_USER_POOL_ID)")
 	cmd.Flags().StringVar(&f.region, "region", "", "AWS region (or $AWS_REGION; default: the user pool ID's)")
 	cmd.Flags().StringVar(&f.accessKeyID, "access-key-id", "", "AWS access key ID (or $AWS_ACCESS_KEY_ID)")
-	cmd.Flags().StringVar(&f.secretAccessKey, "secret-access-key", "", "AWS secret access key (or $AWS_SECRET_ACCESS_KEY)")
-	cmd.Flags().StringVar(&f.sessionToken, "session-token", "", "AWS session token, for temporary credentials (or $AWS_SESSION_TOKEN)")
+	cmd.Flags().StringVar(&f.secretAccessKey, "secret-access-key", "", "AWS secret access key, or a secret reference to it (or $AWS_SECRET_ACCESS_KEY)")
+	cmd.Flags().StringVar(&f.sessionToken, "session-token", "", "AWS session token, for temporary credentials, or a secret reference to it (or $AWS_SESSION_TOKEN)")
 	cmd.Flags().StringVar(&f.endpointURL, "endpoint-url", "", "Cognito API URL, to reach an emulator (or $AWS_ENDPOINT_URL_COGNITO_IDP, $AWS_ENDPOINT_URL)")
 }
 
@@ -56,6 +58,13 @@ func (f *cognitoFlags) client() (*cognito.Client, error) {
 	}
 	if creds.AccessKeyID == "" || creds.SecretAccessKey == "" {
 		return nil, fmt.Errorf("--access-key-id and --secret-access-key (or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY) are required")
+	}
+	var err error
+	if creds.SecretAccessKey, err = secret.Resolve(context.Background(), creds.SecretAccessKey); err != nil {
+		return nil, fmt.Errorf("--secret-access-key: %w", err)
+	}
+	if creds.SessionToken, err = secret.Resolve(context.Background(), creds.SessionToken); err != nil {
+		return nil, fmt.Errorf("--session-token: %w", err)
 	}
 
 	c := cognito.NewClient(region, pool, creds)

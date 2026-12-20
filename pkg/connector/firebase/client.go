@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/cerberauth/iamigrate/pkg/httpx"
+	"github.com/cerberauth/iamigrate/pkg/secret"
 	"github.com/cerberauth/x/fsx"
 )
 
@@ -112,12 +113,29 @@ func LoadServiceAccount(path string) (*ServiceAccount, error) {
 	if err != nil {
 		return nil, fmt.Errorf("firebase: reading service account %s: %w", path, err)
 	}
+	return parseServiceAccount(b, path)
+}
+
+// ResolveServiceAccount returns the service account key at ref: the file at
+// that path, or, for a secret reference, the JSON it resolves to.
+func ResolveServiceAccount(ctx context.Context, ref string) (*ServiceAccount, error) {
+	if !secret.IsRef(ref) {
+		return LoadServiceAccount(ref)
+	}
+	v, err := secret.Resolve(ctx, ref)
+	if err != nil {
+		return nil, fmt.Errorf("firebase: service account: %w", err)
+	}
+	return parseServiceAccount([]byte(v), secret.Redact(ref))
+}
+
+func parseServiceAccount(b []byte, name string) (*ServiceAccount, error) {
 	var sa ServiceAccount
 	if err := json.Unmarshal(b, &sa); err != nil {
-		return nil, fmt.Errorf("firebase: parsing service account %s: %w", path, err)
+		return nil, fmt.Errorf("firebase: parsing service account %s: %w", name, err)
 	}
 	if sa.ClientEmail == "" || sa.PrivateKey == "" {
-		return nil, fmt.Errorf("firebase: service account %s has no client_email or private_key", path)
+		return nil, fmt.Errorf("firebase: service account %s has no client_email or private_key", name)
 	}
 	if sa.TokenURI == "" {
 		sa.TokenURI = defaultTokenURI

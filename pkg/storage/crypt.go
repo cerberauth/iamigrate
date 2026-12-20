@@ -15,6 +15,7 @@ import (
 	"filippo.io/age"
 	"filippo.io/age/agessh"
 	"filippo.io/age/armor"
+	"github.com/cerberauth/iamigrate/pkg/secret"
 )
 
 // Role says what a file holds, to refuse writing the secret ones in clear to
@@ -185,13 +186,23 @@ func RegisterIdentityFactory(f func(ctx context.Context) age.Identity) {
 }
 
 // LoadIdentities reads the age identity files at paths (AGE-SECRET-KEY-1...
-// lines, or an SSH private key).
+// lines, or an SSH private key). A path may be a secret reference, resolving
+// to the identity itself.
 func LoadIdentities(paths []string) ([]age.Identity, error) {
 	var out []age.Identity
 	for _, p := range paths {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return nil, fmt.Errorf("--identity: %w", err)
+		var b []byte
+		if secret.IsRef(p) {
+			v, err := secret.Resolve(context.Background(), p)
+			if err != nil {
+				return nil, fmt.Errorf("--identity: %w", err)
+			}
+			b, p = []byte(v), secret.Redact(p)
+		} else {
+			var err error
+			if b, err = os.ReadFile(p); err != nil {
+				return nil, fmt.Errorf("--identity: %w", err)
+			}
 		}
 		if bytes.Contains(b, []byte("PRIVATE KEY-----")) {
 			id, err := agessh.ParseIdentity(b)

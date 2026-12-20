@@ -48,7 +48,7 @@ func addEncryptFlags(cmd *cobra.Command) {
 func addIdentityFlag(cmd *cobra.Command) {
 	var identity []string
 	cmd.PersistentFlags().StringArrayVar(&identity, "identity", nil,
-		"age identity file (AGE-SECRET-KEY-1... lines, or an SSH private key) decrypting the encrypted files read, repeatable")
+		"age identity file (AGE-SECRET-KEY-1... lines, or an SSH private key), or a secret reference to its content, decrypting the encrypted files read, repeatable")
 	chainPreRun(cmd, func(c *cobra.Command, _ []string) error {
 		ids, err := storage.LoadIdentities(identity)
 		if err != nil {

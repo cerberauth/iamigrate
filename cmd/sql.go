@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/cerberauth/iamigrate/pkg/connector/sqlsource"
+	"github.com/cerberauth/iamigrate/pkg/secret"
 	"github.com/cerberauth/x/fsx"
 	"github.com/spf13/cobra"
 )
@@ -23,7 +25,7 @@ type sqlFlags struct {
 
 func (f *sqlFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.driver, "driver", "", "database engine: "+strings.Join(sqlsource.Engines(), "|")+" (required; sql source)")
-	cmd.Flags().StringVar(&f.dsn, "dsn", "", "database DSN, in the engine's own syntax (or $"+envSQLDSN+", or --dsn-file; sql source)")
+	cmd.Flags().StringVar(&f.dsn, "dsn", "", "database DSN, in the engine's own syntax, or a secret reference to it (or $"+envSQLDSN+", or --dsn-file; sql source)")
 	cmd.Flags().StringVar(&f.dsnFile, "dsn-file", "", "file holding the database DSN, e.g. a mounted secret (sql source)")
 	cmd.Flags().StringVar(&f.query, "query", "", "SQL selecting the users, one row each, or @file.sql (sql source)")
 	cmd.Flags().StringVar(&f.organizationsQuery, "organizations-query", "", "SQL selecting the organizations, or @file.sql, mapped by the organizations section of --mapping (sql source)")
@@ -85,7 +87,13 @@ func resolveDSN(flag, file string) (string, error) {
 	if flag == "" {
 		return "", fmt.Errorf("a DSN is required: --dsn, --dsn-file or $%s", envSQLDSN)
 	}
-	return flag, nil
+	// A DSN is a URL itself: only a reference of a registered scheme is
+	// resolved, whichever of the three it came from.
+	dsn, err := secret.ResolveLenient(context.Background(), flag)
+	if err != nil {
+		return "", fmt.Errorf("DSN: %w", err)
+	}
+	return dsn, nil
 }
 
 // readQuery returns q, or the content of the file it names as @path.

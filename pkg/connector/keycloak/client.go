@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/cerberauth/iamigrate/pkg/httpx"
+	"github.com/cerberauth/iamigrate/pkg/secret"
 )
 
 // tokenRefreshMargin is how long before expiry a cached access token is
@@ -79,7 +81,9 @@ func TokenURL(baseURL, realm string) string {
 }
 
 // Token returns a cached access token, fetching a new one with httpClient
-// if there is none yet or it's about to expire.
+// if there is none yet or it's about to expire. ClientSecret and Password
+// may be secret references: they are resolved here, and fetched again if the
+// token endpoint refuses them, so a rotated secret needs no restart.
 func (cc *Credentials) Token(ctx context.Context, httpClient *http.Client) (string, error) {
 	cc.mu.Lock()
 	defer cc.mu.Unlock()
@@ -88,36 +92,49 @@ func (cc *Credentials) Token(ctx context.Context, httpClient *http.Client) (stri
 		return cc.token, nil
 	}
 
+	err := secret.WithRetryAll(ctx, []string{cc.ClientSecret, cc.Password}, refused, func(v []string) error {
+		return cc.exchange(ctx, httpClient, v[0], v[1])
+	})
+	return cc.token, err
+}
+
+// refused reports whether err is the token endpoint refusing the credentials.
+func refused(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && (ae.StatusCode == http.StatusBadRequest || secret.Rejected(ae.StatusCode))
+}
+
+func (cc *Credentials) exchange(ctx context.Context, httpClient *http.Client, clientSecret, password string) error {
 	form := url.Values{"client_id": {cc.ClientID}}
-	if cc.ClientSecret != "" {
-		form.Set("client_secret", cc.ClientSecret)
+	if clientSecret != "" {
+		form.Set("client_secret", clientSecret)
 	}
 	if cc.Username != "" {
 		form.Set("grant_type", "password")
 		form.Set("username", cc.Username)
-		form.Set("password", cc.Password)
+		form.Set("password", password)
 	} else {
 		form.Set("grant_type", "client_credentials")
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cc.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", fmt.Errorf("keycloak: building token request: %w", err)
+		return fmt.Errorf("keycloak: building token request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("keycloak: requesting access token: %w", err)
+		return fmt.Errorf("keycloak: requesting access token: %w", err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", fmt.Errorf("keycloak: reading token response: %w", err)
+		return fmt.Errorf("keycloak: reading token response: %w", err)
 	}
 	if resp.StatusCode >= 300 {
-		return "", fmt.Errorf("keycloak: %s grant: %w", form.Get("grant_type"), &APIError{StatusCode: resp.StatusCode, Body: string(body)})
+		return fmt.Errorf("keycloak: %s grant: %w", form.Get("grant_type"), &APIError{StatusCode: resp.StatusCode, Body: string(body)})
 	}
 
 	var out struct {
@@ -125,15 +142,15 @@ func (cc *Credentials) Token(ctx context.Context, httpClient *http.Client) (stri
 		ExpiresIn   int    `json:"expires_in"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		return "", fmt.Errorf("keycloak: decoding token response: %w", err)
+		return fmt.Errorf("keycloak: decoding token response: %w", err)
 	}
 	if out.AccessToken == "" {
-		return "", fmt.Errorf("keycloak: token response has no access_token")
+		return fmt.Errorf("keycloak: token response has no access_token")
 	}
 
 	cc.token = out.AccessToken
 	cc.expiry = time.Now().Add(time.Duration(out.ExpiresIn) * time.Second)
-	return cc.token, nil
+	return nil
 }
 
 // APIError is a non-2xx Keycloak response.
