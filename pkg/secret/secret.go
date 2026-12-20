@@ -21,23 +21,63 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Resolver fetches the value a reference names. It must not put the value in
 // an error.
 type Resolver func(ctx context.Context, ref string) (string, error)
 
+// Lease is how long a dynamic secret (credentials a secret manager mints for
+// the caller) lives, and how to extend it.
+type Lease struct {
+	// Expires is when the value stops working.
+	Expires time.Time
+	// Renew extends the lease and returns its new expiry. It is nil for a
+	// lease that can't be renewed: the secret is fetched again instead.
+	Renew func(ctx context.Context) (time.Time, error)
+}
+
+// LeasedResolver is a Resolver for a manager whose secrets can be dynamic: it
+// also returns the lease of the value, nil for a static secret.
+type LeasedResolver func(ctx context.Context, ref string) (string, *Lease, error)
+
+// renewMargin is how long before a lease expires it is renewed.
+const renewMargin = 30 * time.Second
+
+type entry struct {
+	value string
+	lease *Lease
+
+	// mu serializes the renewals of the lease: concurrent uses of a value
+	// about to expire renew it once.
+	mu sync.Mutex
+}
+
 var (
 	mu        sync.RWMutex
-	resolvers = map[string]Resolver{}
+	resolvers = map[string]LeasedResolver{}
 
 	cacheMu sync.Mutex
-	cache   = map[string]string{}
+	cache   = map[string]*entry{}
 )
 
 // Register makes r the resolver of references of scheme. It panics if the
 // scheme is empty or already registered.
 func Register(scheme string, r Resolver) {
+	if r == nil {
+		panic("secret: Register needs a scheme and a resolver")
+	}
+	RegisterLeased(scheme, func(ctx context.Context, ref string) (string, *Lease, error) {
+		v, err := r(ctx, ref)
+		return v, nil, err
+	})
+}
+
+// RegisterLeased makes r the resolver of references of scheme, a manager of
+// dynamic secrets: a cached value whose lease is about to expire is renewed,
+// or fetched again when it can't be.
+func RegisterLeased(scheme string, r LeasedResolver) {
 	scheme = strings.ToLower(scheme)
 	if scheme == "" || r == nil {
 		panic("secret: Register needs a scheme and a resolver")
@@ -106,19 +146,41 @@ func resolve(ctx context.Context, v string, strict bool) (string, error) {
 		return "", fmt.Errorf("unsupported secret reference scheme %q (registered: %s)", s, strings.Join(Schemes(), ", "))
 	}
 	cacheMu.Lock()
-	val, hit := cache[v]
+	e, hit := cache[v]
 	cacheMu.Unlock()
-	if hit {
-		return val, nil
+	if hit && e.fresh(ctx) {
+		return e.value, nil
 	}
-	val, err := r(ctx, v)
+	val, lease, err := r(ctx, v)
 	if err != nil {
 		return "", fmt.Errorf("resolving secret reference %s: %w", Redact(v), err)
 	}
 	cacheMu.Lock()
-	cache[v] = val
+	cache[v] = &entry{value: val, lease: lease}
 	cacheMu.Unlock()
 	return val, nil
+}
+
+// fresh reports whether the cached value can still be used: it has no lease,
+// or its lease isn't about to expire, or renewing it worked.
+func (e *entry) fresh(ctx context.Context) bool {
+	if e.lease == nil {
+		return true
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if time.Until(e.lease.Expires) > renewMargin {
+		return true
+	}
+	if e.lease.Renew == nil {
+		return false
+	}
+	expires, err := e.lease.Renew(ctx)
+	if err != nil || time.Until(expires) <= renewMargin {
+		return false
+	}
+	e.lease.Expires = expires
+	return true
 }
 
 // Invalidate forgets the cached value of ref, so the next Resolve fetches it
