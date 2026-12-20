@@ -1,10 +1,11 @@
 package fixture
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
-	"github.com/cerberauth/x/fsx"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 )
 
 // AnswerKeyEntry pairs one generated user's source_id with their login
@@ -40,12 +41,12 @@ type AnswerKey struct {
 }
 
 // WriteAnswerKey writes k as JSON to path.
-func WriteAnswerKey(path string, k AnswerKey) error {
+func WriteAnswerKey(ctx context.Context, path string, k AnswerKey) error {
 	b, err := json.MarshalIndent(k, "", "  ")
 	if err != nil {
 		return fmt.Errorf("fixture: encoding answer-key.json: %w", err)
 	}
-	if err := fsx.WriteFile(path, b, 0o600); err != nil {
+	if err := storage.WriteFile(ctx, path, b); err != nil {
 		return fmt.Errorf("fixture: writing %s: %w", path, err)
 	}
 	return nil

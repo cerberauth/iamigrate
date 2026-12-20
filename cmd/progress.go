@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"os"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/progress"
@@ -20,16 +19,11 @@ func startProgress(cmd *cobra.Command) (context.Context, *progress.Bar) {
 // countUsers sizes a progress bar for the CMF file at path. It only reads
 // the file when the bar is actually shown, and falls back to 0 (unknown
 // total) on any error, leaving the real read to surface it.
-func countUsers(bar *progress.Bar, path string) int {
+func countUsers(ctx context.Context, bar *progress.Bar, path string) int {
 	if !bar.Enabled() {
 		return 0
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return 0
-	}
-	defer f.Close()
-	n, err := cmf.CountUsers(f)
+	n, err := cmf.CountFile(ctx, path)
 	if err != nil {
 		return 0
 	}

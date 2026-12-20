@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
 	"slices"
 	"sort"
@@ -22,6 +21,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/mapping"
 	"github.com/cerberauth/iamigrate/pkg/progress"
 	"github.com/cerberauth/iamigrate/pkg/reconcile"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 )
 
 // UserExistsCode is the ImportError code for a user whose username or
@@ -146,7 +146,7 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	if !ok {
 		return manifest, fmt.Errorf("keycloak: Export requires keycloak.ExportOptions, got %T", eo)
 	}
-	files, err := exportFiles(opts.Path)
+	files, err := exportFiles(ctx, opts.Path)
 	if err != nil {
 		return manifest, err
 	}
@@ -200,7 +200,7 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	}
 
 	for _, path := range files {
-		f, err := os.Open(path)
+		f, err := storage.Open(ctx, path)
 		if err != nil {
 			return manifest, err
 		}

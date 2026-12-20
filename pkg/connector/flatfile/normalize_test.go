@@ -72,7 +72,7 @@ func TestPrepareMappings(t *testing.T) {
 			// Every output format must carry the same rows.
 			for _, outFormat := range []flatfile.Format{flatfile.FormatJSON, flatfile.FormatCSV} {
 				out := filepath.Join(t.TempDir(), "prepared."+string(outFormat))
-				_, err := flatfile.Prepare(flatfile.PrepareOptions{
+				_, err := flatfile.Prepare(context.Background(), flatfile.PrepareOptions{
 					In: c.input, InFormat: c.format, Out: out, OutFormat: outFormat, Mapping: c.mapping,
 				})
 				require.NoError(t, err)
@@ -99,7 +99,7 @@ func TestPreparedFileExportsLikeMappedExport(t *testing.T) {
 	for _, c := range loadCases(t) {
 		t.Run(c.name, func(t *testing.T) {
 			prepared := filepath.Join(t.TempDir(), "prepared.csv")
-			_, err := flatfile.Prepare(flatfile.PrepareOptions{
+			_, err := flatfile.Prepare(context.Background(), flatfile.PrepareOptions{
 				In: c.input, InFormat: c.format, Out: prepared, OutFormat: flatfile.FormatCSV, Mapping: c.mapping,
 			})
 			require.NoError(t, err)
@@ -245,7 +245,7 @@ func TestPrepareReportsUnusableHashes(t *testing.T) {
 		{Source: "enc", CMF: "password_encoding"}, {Source: "salt", CMF: "password_salt"}, {Source: "salt_enc", CMF: "password_salt_encoding"},
 	}}
 	out := filepath.Join(dir, "prepared.csv")
-	report, err := flatfile.Prepare(flatfile.PrepareOptions{In: in, InFormat: flatfile.FormatCSV, Out: out, OutFormat: flatfile.FormatCSV, Mapping: m})
+	report, err := flatfile.Prepare(context.Background(), flatfile.PrepareOptions{In: in, InFormat: flatfile.FormatCSV, Out: out, OutFormat: flatfile.FormatCSV, Mapping: m})
 	require.NoError(t, err)
 	require.FileExists(t, out, "the file is still written")
 
@@ -270,7 +270,7 @@ func TestMappingErrors(t *testing.T) {
 	require.NoError(t, os.WriteFile(jsonObj, []byte(`{"users": [{"id": "1"}]}`), 0o644))
 
 	prepare := func(in string, format flatfile.Format, m mapping.Mapping) error {
-		_, err := flatfile.Prepare(flatfile.PrepareOptions{
+		_, err := flatfile.Prepare(context.Background(), flatfile.PrepareOptions{
 			In: in, InFormat: format, Out: filepath.Join(t.TempDir(), "out.csv"), OutFormat: flatfile.FormatCSV, Mapping: m,
 		})
 		return err
@@ -320,7 +320,7 @@ func TestMappingErrors(t *testing.T) {
 		require.ErrorContains(t, prepare(jsonObj, flatfile.FormatJSON, mapping.Mapping{RecordsPath: "data.users"}), `no "data" key`)
 	})
 	t.Run("output is the input", func(t *testing.T) {
-		_, err := flatfile.Prepare(flatfile.PrepareOptions{In: csvPath, InFormat: flatfile.FormatCSV, Out: csvPath, OutFormat: flatfile.FormatCSV})
+		_, err := flatfile.Prepare(context.Background(), flatfile.PrepareOptions{In: csvPath, InFormat: flatfile.FormatCSV, Out: csvPath, OutFormat: flatfile.FormatCSV})
 		require.ErrorContains(t, err, "must differ")
 	})
 }
@@ -331,7 +331,7 @@ func TestPrepareCSVWithBOMAndDeterministicColumns(t *testing.T) {
 	require.NoError(t, os.WriteFile(in, []byte("\xEF\xBB\xBFuid,mail,zeta,alpha\nu1,jane@example.com,z,a\n"), 0o644))
 	out := filepath.Join(dir, "prepared.csv")
 
-	report, err := flatfile.Prepare(flatfile.PrepareOptions{
+	report, err := flatfile.Prepare(context.Background(), flatfile.PrepareOptions{
 		In: in, InFormat: flatfile.FormatCSV, Out: out, OutFormat: flatfile.FormatCSV,
 		Mapping: mapping.Mapping{Fields: []mapping.FieldMapping{
 			{Source: "uid", CMF: "source_id"},
@@ -382,7 +382,7 @@ func csvToRows(t *testing.T, path string) []map[string]string {
 	require.NoError(t, os.WriteFile(in, b, 0o600))
 	// Prepare with no fields reads the CSV back as-is, as JSON.
 	out := filepath.Join(t.TempDir(), "out.json")
-	_, err = flatfile.Prepare(flatfile.PrepareOptions{In: in, InFormat: flatfile.FormatCSV, Out: out, OutFormat: flatfile.FormatJSON})
+	_, err = flatfile.Prepare(context.Background(), flatfile.PrepareOptions{In: in, InFormat: flatfile.FormatCSV, Out: out, OutFormat: flatfile.FormatJSON})
 	require.NoError(t, err)
 	return readJSONRows(t, out)
 }

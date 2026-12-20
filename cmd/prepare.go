@@ -31,7 +31,7 @@ func newPrepareCmd() *cobra.Command {
 			if outFormat == "" {
 				outFormat = format
 			}
-			report, err := flatfile.Prepare(flatfile.PrepareOptions{
+			report, err := flatfile.Prepare(cmd.Context(), flatfile.PrepareOptions{
 				In:        in,
 				InFormat:  flatfile.Format(format),
 				Out:       out,

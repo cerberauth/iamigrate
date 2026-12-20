@@ -1,46 +1,54 @@
 package keycloak
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"sort"
 	"strings"
+
+	"github.com/cerberauth/iamigrate/pkg/storage"
 )
 
 // exportFiles returns the files of a `kc.sh export` holding users: path
-// itself if it's a file (`--file`), else, for a directory (`--dir`), its
-// realm file and users files, whose names end in "-realm.json" and
-// "-users-<n>.json".
-func exportFiles(path string) ([]string, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
+// itself if it's a file (`--file`), else, for a directory (`--dir`, or a
+// prefix in an object store), its realm file and users files, whose names
+// end in "-realm.json" and "-users-<n>.json". A wildcard path returns the
+// files it matches, in lexical order.
+func exportFiles(ctx context.Context, path string) ([]string, error) {
+	if storage.HasMeta(path) {
+		return storage.Glob(ctx, path)
 	}
-	if !info.IsDir() {
-		return []string{path}, nil
+	if !storage.IsURI(path) {
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			return []string{path}, nil
+		}
 	}
 
-	entries, err := os.ReadDir(path)
+	all, err := storage.Glob(ctx, storage.Join(path, "*.json"))
 	if err != nil {
-		return nil, err
+		if storage.IsURI(path) {
+			// Not a prefix holding JSON files (or a store that can't
+			// list): path names the export file itself.
+			return []string{path}, nil
+		}
+		return nil, fmt.Errorf("keycloak: no *-realm.json or *-users-*.json file in %s", path)
 	}
 	var files []string
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".json") {
-			continue
-		}
+	for _, f := range all {
+		name := storage.Base(f)
 		if strings.HasSuffix(name, "-realm.json") || strings.Contains(name, "-users-") {
-			files = append(files, filepath.Join(path, name))
+			files = append(files, f)
 		}
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("keycloak: no *-realm.json or *-users-*.json file in %s", path)
+		return nil, fmt.Errorf("keycloak: no *-realm.json or *-users-*.json file in %s", storage.Redact(path))
 	}
-	sort.Strings(files)
 	return files, nil
 }
 

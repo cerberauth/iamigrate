@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -13,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cerberauth/x/fsx"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"gopkg.in/yaml.v3"
 )
 
@@ -154,7 +155,7 @@ type WebhookConfig struct {
 // Load reads and checks a hooks.yaml file. Unknown keys are an error, so a
 // misspelled hook point doesn't silently never fire.
 func Load(path string) (*Config, error) {
-	b, err := fsx.ReadFile(path)
+	b, err := storage.ReadFile(context.Background(), path)
 	if err != nil {
 		return nil, fmt.Errorf("hooks: reading %s: %w", path, err)
 	}

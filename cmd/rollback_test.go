@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -31,11 +32,11 @@ func TestRollbackRequestsKeepOnlyTheImportsSucceededUsers(t *testing.T) {
 	in := filepath.Join(t.TempDir(), "users.cmf.jsonl")
 	writeCMF(t, in, "u1", "u2", "u3")
 
-	all, err := rollbackRequests(in, nil)
+	all, err := rollbackRequests(context.Background(), in, nil)
 	require.NoError(t, err)
 	require.Len(t, all, 3)
 
-	reqs, err := rollbackRequests(in, &connector.ImportReport{
+	reqs, err := rollbackRequests(context.Background(), in, &connector.ImportReport{
 		Succeeded: []string{"u1", "u3", "not-in-file"},
 		TargetIDs: map[string]string{"u1": "id-1"},
 	})

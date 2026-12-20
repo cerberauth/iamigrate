@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 )
@@ -52,10 +53,17 @@ func (w *Writer) Close() error {
 }
 
 // Reader streams CMF user records in from JSONL, either gzip-compressed or
-// plain; the format is detected from the stream's leading bytes.
+// plain; the format is detected from the stream's leading bytes. A reader
+// over several parts reads them in order as one stream, each part detected
+// on its own.
 type Reader struct {
 	gz *gzip.Reader // nil when reading uncompressed
 	sc *bufio.Scanner
+
+	// next opens the following part of a multi-part reader, nil once none
+	// is left.
+	next   func() (io.ReadCloser, error)
+	closer io.Closer // the current part
 }
 
 // NewReader wraps r as a streaming CMF reader.
@@ -64,9 +72,77 @@ func NewReader(r io.Reader) (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
+	return &Reader{gz: gz, sc: newScanner(src)}, nil
+}
+
+// NewPartsReader reads the n parts open yields, in order, as one stream of
+// records. A part is opened when the one before it is exhausted, and closed
+// as soon as it is. The caller's Close releases the part being read.
+func NewPartsReader(n int, open func(i int) (io.ReadCloser, error)) (*Reader, error) {
+	if n <= 0 {
+		return nil, errors.New("cmf: no input parts")
+	}
+	i := 0
+	r := &Reader{next: func() (io.ReadCloser, error) {
+		if i >= n {
+			return nil, nil
+		}
+		i++
+		return open(i - 1)
+	}}
+	if err := r.advance(); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+func newScanner(src io.Reader) *bufio.Scanner {
 	sc := bufio.NewScanner(src)
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	return &Reader{gz: gz, sc: sc}, nil
+	return sc
+}
+
+// advance closes the current part and opens the next one. It reports
+// io.EOF-like exhaustion by leaving sc nil.
+func (r *Reader) advance() error {
+	if err := r.release(); err != nil {
+		return err
+	}
+	if r.next == nil {
+		r.sc = nil
+		return nil
+	}
+	rc, err := r.next()
+	if err != nil {
+		return err
+	}
+	if rc == nil {
+		r.sc, r.next = nil, nil
+		return nil
+	}
+	src, gz, err := openStream(rc)
+	if err != nil {
+		rc.Close()
+		return err
+	}
+	r.closer, r.gz, r.sc = rc, gz, newScanner(src)
+	return nil
+}
+
+// release closes the current part of a multi-part reader.
+func (r *Reader) release() error {
+	var err error
+	if r.gz != nil {
+		err = r.gz.Close()
+	}
+	r.gz = nil
+	if r.closer != nil {
+		if cerr := r.closer.Close(); err == nil {
+			err = cerr
+		}
+		r.closer = nil
+	}
+	return err
 }
 
 // openStream returns the decoded view of r, which is gzip-compressed when
@@ -91,11 +167,22 @@ func openStream(r io.Reader) (io.Reader, *gzip.Reader, error) {
 // ReadUser reads and validates the next CMF user record. It returns io.EOF
 // once the stream is exhausted.
 func (r *Reader) ReadUser() (User, error) {
-	if !r.sc.Scan() {
+	for {
+		if r.sc == nil {
+			return User{}, io.EOF
+		}
+		if r.sc.Scan() {
+			break
+		}
 		if err := r.sc.Err(); err != nil {
 			return User{}, fmt.Errorf("cmf: reading user record: %w", err)
 		}
-		return User{}, io.EOF
+		if r.next == nil {
+			return User{}, io.EOF
+		}
+		if err := r.advance(); err != nil {
+			return User{}, err
+		}
 	}
 	var u User
 	if err := json.Unmarshal(r.sc.Bytes(), &u); err != nil {
@@ -107,9 +194,13 @@ func (r *Reader) ReadUser() (User, error) {
 	return u, nil
 }
 
-// Close closes the gzip stream, if any. It never closes the underlying
-// reader.
+// Close closes the gzip stream, if any, and the part being read of a
+// multi-part reader. It never closes the reader of NewReader.
 func (r *Reader) Close() error {
+	if r.next != nil {
+		r.next = nil
+		return r.release()
+	}
 	if r.gz == nil {
 		return nil
 	}
@@ -127,8 +218,7 @@ func CountUsers(r io.Reader) (int, error) {
 	if gz != nil {
 		defer gz.Close()
 	}
-	sc := bufio.NewScanner(src)
-	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	sc := newScanner(src)
 	n := 0
 	for sc.Scan() {
 		if len(sc.Bytes()) > 0 {
@@ -139,6 +229,25 @@ func CountUsers(r io.Reader) (int, error) {
 		return 0, fmt.Errorf("cmf: counting user records: %w", err)
 	}
 	return n, nil
+}
+
+// CountUsersParts counts the user records of the n parts open yields, as
+// CountUsers does of one.
+func CountUsersParts(n int, open func(i int) (io.ReadCloser, error)) (int, error) {
+	total := 0
+	for i := 0; i < n; i++ {
+		rc, err := open(i)
+		if err != nil {
+			return 0, err
+		}
+		c, err := CountUsers(rc)
+		rc.Close()
+		if err != nil {
+			return 0, err
+		}
+		total += c
+	}
+	return total, nil
 }
 
 // The organizations and roles files, read next to the users file.

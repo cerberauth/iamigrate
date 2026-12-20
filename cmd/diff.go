@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -43,7 +44,7 @@ func newDiffAuth0Cmd() *cobra.Command {
 				return err
 			}
 
-			r, closeFn, err := openReader(in)
+			r, closeFn, err := openReader(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -51,7 +52,7 @@ func newDiffAuth0Cmd() *cobra.Command {
 
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("checking users", countUsers(bar, in))
+			bar.Stage("checking users", countUsers(cmd.Context(), bar, in))
 			if ctx, err = verifyOptions(cmd, ctx); err != nil {
 				return err
 			}
@@ -97,7 +98,7 @@ func newDiffKratosCmd() *cobra.Command {
 				return fmt.Errorf("--admin-url (or $KRATOS_ADMIN_URL) is required")
 			}
 
-			r, closeFn, err := openReader(in)
+			r, closeFn, err := openReader(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -106,7 +107,7 @@ func newDiffKratosCmd() *cobra.Command {
 			client := kratos.NewClient(adminURL)
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("checking users", countUsers(bar, in))
+			bar.Stage("checking users", countUsers(cmd.Context(), bar, in))
 			if ctx, err = verifyOptions(cmd, ctx); err != nil {
 				return err
 			}
@@ -150,7 +151,7 @@ func newDiffKeycloakCmd() *cobra.Command {
 				return err
 			}
 
-			r, closeFn, err := openReader(in)
+			r, closeFn, err := openReader(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -158,7 +159,7 @@ func newDiffKeycloakCmd() *cobra.Command {
 
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("checking users", countUsers(bar, in))
+			bar.Stage("checking users", countUsers(cmd.Context(), bar, in))
 			if ctx, err = verifyOptions(cmd, ctx); err != nil {
 				return err
 			}
@@ -202,7 +203,7 @@ func newDiffFirebaseCmd() *cobra.Command {
 				return err
 			}
 
-			r, closeFn, err := openReader(in)
+			r, closeFn, err := openReader(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -210,7 +211,7 @@ func newDiffFirebaseCmd() *cobra.Command {
 
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("checking users", countUsers(bar, in))
+			bar.Stage("checking users", countUsers(cmd.Context(), bar, in))
 			if ctx, err = verifyOptions(cmd, ctx); err != nil {
 				return err
 			}
@@ -254,7 +255,7 @@ func newDiffCognitoCmd() *cobra.Command {
 				return err
 			}
 
-			r, closeFn, err := openReader(in)
+			r, closeFn, err := openReader(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -262,7 +263,7 @@ func newDiffCognitoCmd() *cobra.Command {
 
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("checking users", countUsers(bar, in))
+			bar.Stage("checking users", countUsers(cmd.Context(), bar, in))
 			if ctx, err = verifyOptions(cmd, ctx); err != nil {
 				return err
 			}
@@ -291,17 +292,14 @@ func newDiffCognitoCmd() *cobra.Command {
 	return cmd
 }
 
-func openReader(in string) (*cmf.Reader, func(), error) {
-	f, err := os.Open(in)
+// openReader opens the CMF users file at in, a path, a URI or a wildcard
+// over the parts of a split export.
+func openReader(ctx context.Context, in string) (*cmf.Reader, func(), error) {
+	r, err := cmf.OpenFile(ctx, in)
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := cmf.NewReader(f)
-	if err != nil {
-		f.Close()
-		return nil, nil, err
-	}
-	return r, func() { r.Close(); f.Close() }, nil
+	return r, func() { r.Close() }, nil
 }
 
 func printDiffReport(cmd *cobra.Command, report connector.DiffReport) {

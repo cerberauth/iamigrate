@@ -145,8 +145,9 @@ func TestWriteDirectory(t *testing.T) {
 	require.NoError(t, err)
 
 	out := t.TempDir()
-	require.NoError(t, connector.WriteDirectory(out, c))
-	d, err := connector.ReadDirectory(out)
+	_, err = connector.WriteDirectory(context.Background(), out, c)
+	require.NoError(t, err)
+	d, err := connector.ReadDirectory(context.Background(), out)
 	require.NoError(t, err)
 	require.Empty(t, d.Organizations)
 	require.Equal(t, []cmf.Role{{SourceID: "r1", Name: "Reader"}}, d.Roles)
@@ -154,7 +155,8 @@ func TestWriteDirectory(t *testing.T) {
 	require.NoError(t, err, "an export with a directory writes both files")
 
 	empty := t.TempDir()
-	require.NoError(t, connector.WriteDirectory(empty, flatfile.New()))
+	_, err = connector.WriteDirectory(context.Background(), empty, flatfile.New())
+	require.NoError(t, err)
 	_, err = os.Stat(filepath.Join(empty, cmf.RolesFile))
 	require.ErrorIs(t, err, os.ErrNotExist)
 }

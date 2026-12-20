@@ -22,6 +22,7 @@ import (
 	iamhash "github.com/cerberauth/iamigrate/pkg/hash"
 	"github.com/cerberauth/iamigrate/pkg/lifecycle"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/cerberauth/x/telemetryx"
 	"github.com/getargvio/argvio-go"
 	"github.com/spf13/cobra"
@@ -132,25 +133,36 @@ func newExportCmd() *cobra.Command {
 				fmt.Fprintln(cmd.ErrOrStderr(), "iamigrate: Azure AD B2C doesn't return password hashes through Microsoft Graph: users are exported without a password, so they will have to reset it")
 			}
 
-			if err := os.MkdirAll(outDir, 0o755); err != nil {
+			if err := storage.MkdirAll(cmd.Context(), outDir); err != nil {
 				return err
 			}
 
+			// The users file becomes visible only once the export is
+			// complete and approved, so a failed or vetoed run leaves none.
 			usersPath, newWriter := usersOutput(outDir, noGzip)
-			// With export strategies, the export is written aside and
-			// rewritten through them into usersPath.
-			exportPath := usersPath
-			if pass != nil {
-				exportPath = usersPath + ".raw"
-				defer os.Remove(exportPath)
-			}
-			f, err := os.Create(exportPath)
+			users, err := storage.Create(cmd.Context(), usersPath)
 			if err != nil {
 				return err
 			}
-			defer f.Close()
+			defer users.Close()
+			usersSum := storage.WithSHA256(users)
+			// With export strategies, the export is written aside, in a
+			// local temporary file, and rewritten through them into the
+			// users file.
+			var dst io.Writer = usersSum
+			var rawPath string
+			var raw *os.File
+			if pass != nil {
+				if raw, err = os.CreateTemp("", "iamigrate-export-*.raw"); err != nil {
+					return err
+				}
+				rawPath = raw.Name()
+				defer os.Remove(rawPath)
+				defer raw.Close()
+				dst = raw
+			}
 
-			w := newWriter(f)
+			w := newWriter(dst)
 			var manifest connector.Manifest
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
@@ -196,28 +208,35 @@ func newExportCmd() *cobra.Command {
 				return err
 			}
 			if pass != nil {
-				f.Close()
-				if err := rewriteExport(ctx, pass, exportPath, usersPath, newWriter, &manifest); err != nil {
-					os.Remove(usersPath)
+				if err := raw.Close(); err != nil {
+					return err
+				}
+				if err := rewriteExport(ctx, pass, rawPath, usersSum, newWriter, &manifest); err != nil {
 					return err
 				}
 			}
+			// A vetoed export is not to be used: it is never committed.
 			if err := lifecycle.ExportAfter(ctx, manifest); err != nil {
-				// A vetoed export is not to be used: don't leave it around.
-				f.Close()
-				os.Remove(usersPath)
 				return err
 			}
-			if err := writeManifest(outDir, manifest); err != nil {
+			if err := users.Commit(); err != nil {
 				return err
 			}
-			if err := connector.WriteDirectory(outDir, src); err != nil {
+			manifest.Files = map[string]string{storage.Base(usersPath): usersSum.SHA256()}
+			dirSums, err := connector.WriteDirectory(ctx, outDir, src)
+			if err != nil {
+				return err
+			}
+			for name, sum := range dirSums {
+				manifest.Files[name] = sum
+			}
+			if err := connector.WriteManifest(ctx, outDir, manifest); err != nil {
 				return err
 			}
 
 			// Recognized columns need no manual edits; any custom column
 			// that landed in app_metadata is flagged as a manual step.
-			appKeys, userKeys, err := collectMetadataKeys(usersPath)
+			appKeys, userKeys, err := collectMetadataKeys(ctx, usersPath)
 			if err != nil {
 				return err
 			}
@@ -226,7 +245,7 @@ func newExportCmd() *cobra.Command {
 			// don't lose it when --mapping is the file written here.
 			m.RecordsPath, m.Fields = fileMapping.RecordsPath, fileMapping.Fields
 			m.Organizations, m.Roles, m.Memberships = fileMapping.Organizations, fileMapping.Roles, fileMapping.Memberships
-			if err := mapping.Save(filepath.Join(outDir, "mapping.yaml"), m); err != nil {
+			if err := mapping.Save(storage.Join(outDir, "mapping.yaml"), m); err != nil {
 				return err
 			}
 
@@ -262,13 +281,8 @@ func newExportCmd() *cobra.Command {
 // collectMetadataKeys scans an already-written CMF file for distinct
 // app_metadata/user_metadata keys, so `export` can flag them as manual
 // mapping steps instead of silently passing them through.
-func collectMetadataKeys(usersPath string) (appKeys, userKeys []string, err error) {
-	f, err := os.Open(usersPath)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer f.Close()
-	r, err := cmf.NewReader(f)
+func collectMetadataKeys(ctx context.Context, usersPath string) (appKeys, userKeys []string, err error) {
+	r, err := cmf.OpenFile(ctx, usersPath)
 	if err != nil {
 		return nil, nil, err
 	}

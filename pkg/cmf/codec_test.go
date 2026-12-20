@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -149,4 +150,39 @@ func TestReaderEmptyPlainStream(t *testing.T) {
 func TestReaderTruncatedGzipStream(t *testing.T) {
 	_, err := cmf.NewReader(bytes.NewReader([]byte{0x1f, 0x8b}))
 	require.Error(t, err)
+}
+
+func TestPartsReaderReadsPartsInOrder(t *testing.T) {
+	part := func(gz bool, ids ...string) []byte {
+		var buf bytes.Buffer
+		w := cmf.NewPlainWriter(&buf)
+		if gz {
+			w = cmf.NewWriter(&buf)
+		}
+		for _, id := range ids {
+			require.NoError(t, w.WriteUser(sampleUser(id)))
+		}
+		require.NoError(t, w.Close())
+		return buf.Bytes()
+	}
+	parts := [][]byte{part(true, "a", "b"), part(false, "c"), part(true)}
+	open := func(i int) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(parts[i])), nil }
+
+	r, err := cmf.NewPartsReader(len(parts), open)
+	require.NoError(t, err)
+	var ids []string
+	for {
+		u, err := r.ReadUser()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		ids = append(ids, u.SourceID)
+	}
+	require.NoError(t, r.Close())
+	assert.Equal(t, []string{"a", "b", "c"}, ids)
+
+	n, err := cmf.CountUsersParts(len(parts), open)
+	require.NoError(t, err)
+	assert.Equal(t, 3, n)
 }

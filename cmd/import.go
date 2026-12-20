@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
@@ -19,7 +18,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/importprep"
 	"github.com/cerberauth/iamigrate/pkg/lifecycle"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
-	"github.com/cerberauth/x/fsx"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/getargvio/argvio-go"
 	"github.com/spf13/cobra"
 )
@@ -78,12 +77,10 @@ func newImportAuth0Cmd() *cobra.Command {
 				m.ConnectionID = id
 			}
 
-			f, err := os.Open(in)
-			if err != nil {
+			if err := connector.VerifyFile(cmd.Context(), in); err != nil {
 				return err
 			}
-			defer f.Close()
-			r, err := cmf.NewReader(f)
+			r, err := cmf.OpenFile(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -92,11 +89,11 @@ func newImportAuth0Cmd() *cobra.Command {
 			upsert = importprep.Upsert(m, upsert)
 			opts := connector.ImportOptions{ConnectionID: m.ConnectionID, Upsert: upsert}
 
-			dir := filepath.Dir(in)
-			if orgs, err := loadOrganizations(dir); err == nil {
+			dir := storage.Dir(in)
+			if orgs, err := loadOrganizations(cmd.Context(), dir); err == nil {
 				opts.Organizations = orgs
 			}
-			if roles, err := loadRoles(dir); err == nil {
+			if roles, err := loadRoles(cmd.Context(), dir); err == nil {
 				opts.Roles = roles
 			}
 
@@ -104,7 +101,7 @@ func newImportAuth0Cmd() *cobra.Command {
 
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("importing users", countUsers(bar, in))
+			bar.Stage("importing users", countUsers(cmd.Context(), bar, in))
 			if err := checkImportMapping(m, auth0.Name); err != nil {
 				return err
 			}
@@ -126,9 +123,9 @@ func newImportAuth0Cmd() *cobra.Command {
 				return err
 			}
 			if reportPath == "" {
-				reportPath = filepath.Join(dir, "import-report.json")
+				reportPath = storage.Join(dir, "import-report.json")
 			}
-			if err := fsx.WriteFile(reportPath, b, 0o600); err != nil {
+			if err := storage.WriteFile(cmd.Context(), reportPath, b); err != nil {
 				return err
 			}
 
@@ -178,12 +175,10 @@ func newImportKratosCmd() *cobra.Command {
 				return fmt.Errorf("--admin-url (or $KRATOS_ADMIN_URL) is required")
 			}
 
-			f, err := os.Open(in)
-			if err != nil {
+			if err := connector.VerifyFile(cmd.Context(), in); err != nil {
 				return err
 			}
-			defer f.Close()
-			r, err := cmf.NewReader(f)
+			r, err := cmf.OpenFile(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -194,7 +189,7 @@ func newImportKratosCmd() *cobra.Command {
 
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("importing users", countUsers(bar, in))
+			bar.Stage("importing users", countUsers(cmd.Context(), bar, in))
 			if err := checkImportMapping(m, kratos.Name); err != nil {
 				return err
 			}
@@ -217,9 +212,9 @@ func newImportKratosCmd() *cobra.Command {
 				return err
 			}
 			if reportPath == "" {
-				reportPath = filepath.Join(filepath.Dir(in), "import-report.json")
+				reportPath = storage.Join(storage.Dir(in), "import-report.json")
 			}
-			if err := fsx.WriteFile(reportPath, b, 0o600); err != nil {
+			if err := storage.WriteFile(cmd.Context(), reportPath, b); err != nil {
 				return err
 			}
 
@@ -264,12 +259,10 @@ func newImportKeycloakCmd() *cobra.Command {
 				return err
 			}
 
-			f, err := os.Open(in)
-			if err != nil {
+			if err := connector.VerifyFile(cmd.Context(), in); err != nil {
 				return err
 			}
-			defer f.Close()
-			r, err := cmf.NewReader(f)
+			r, err := cmf.OpenFile(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -277,7 +270,7 @@ func newImportKeycloakCmd() *cobra.Command {
 
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("importing users", countUsers(bar, in))
+			bar.Stage("importing users", countUsers(cmd.Context(), bar, in))
 			if err := checkImportMapping(m, keycloak.Name); err != nil {
 				return err
 			}
@@ -301,9 +294,9 @@ func newImportKeycloakCmd() *cobra.Command {
 				return err
 			}
 			if reportPath == "" {
-				reportPath = filepath.Join(filepath.Dir(in), "import-report.json")
+				reportPath = storage.Join(storage.Dir(in), "import-report.json")
 			}
-			if err := fsx.WriteFile(reportPath, b, 0o600); err != nil {
+			if err := storage.WriteFile(cmd.Context(), reportPath, b); err != nil {
 				return err
 			}
 
@@ -347,12 +340,10 @@ func newImportFirebaseCmd() *cobra.Command {
 				return err
 			}
 
-			f, err := os.Open(in)
-			if err != nil {
+			if err := connector.VerifyFile(cmd.Context(), in); err != nil {
 				return err
 			}
-			defer f.Close()
-			r, err := cmf.NewReader(f)
+			r, err := cmf.OpenFile(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -360,7 +351,7 @@ func newImportFirebaseCmd() *cobra.Command {
 
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("importing users", countUsers(bar, in))
+			bar.Stage("importing users", countUsers(cmd.Context(), bar, in))
 			if err := checkImportMapping(m, firebase.Name); err != nil {
 				return err
 			}
@@ -382,9 +373,9 @@ func newImportFirebaseCmd() *cobra.Command {
 				return err
 			}
 			if reportPath == "" {
-				reportPath = filepath.Join(filepath.Dir(in), "import-report.json")
+				reportPath = storage.Join(storage.Dir(in), "import-report.json")
 			}
-			if err := fsx.WriteFile(reportPath, b, 0o600); err != nil {
+			if err := storage.WriteFile(cmd.Context(), reportPath, b); err != nil {
 				return err
 			}
 
@@ -428,12 +419,10 @@ func newImportCognitoCmd() *cobra.Command {
 				return err
 			}
 
-			f, err := os.Open(in)
-			if err != nil {
+			if err := connector.VerifyFile(cmd.Context(), in); err != nil {
 				return err
 			}
-			defer f.Close()
-			r, err := cmf.NewReader(f)
+			r, err := cmf.OpenFile(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -441,7 +430,7 @@ func newImportCognitoCmd() *cobra.Command {
 
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("importing users", countUsers(bar, in))
+			bar.Stage("importing users", countUsers(cmd.Context(), bar, in))
 			if err := checkImportMapping(m, cognito.Name); err != nil {
 				return err
 			}
@@ -463,9 +452,9 @@ func newImportCognitoCmd() *cobra.Command {
 				return err
 			}
 			if reportPath == "" {
-				reportPath = filepath.Join(filepath.Dir(in), "import-report.json")
+				reportPath = storage.Join(storage.Dir(in), "import-report.json")
 			}
-			if err := fsx.WriteFile(reportPath, b, 0o600); err != nil {
+			if err := storage.WriteFile(cmd.Context(), reportPath, b); err != nil {
 				return err
 			}
 
@@ -529,8 +518,8 @@ func printImportSummary(w io.Writer, report connector.ImportReport, reportPath s
 	}
 }
 
-func loadOrganizations(dir string) ([]cmf.Organization, error) {
-	f, err := os.Open(filepath.Join(dir, "organizations.cmf.jsonl"))
+func loadOrganizations(ctx context.Context, dir string) ([]cmf.Organization, error) {
+	f, err := storage.Open(ctx, storage.Join(dir, cmf.OrganizationsFile))
 	if err != nil {
 		return nil, err
 	}
@@ -538,8 +527,8 @@ func loadOrganizations(dir string) ([]cmf.Organization, error) {
 	return cmf.ReadOrganizations(f)
 }
 
-func loadRoles(dir string) ([]cmf.Role, error) {
-	f, err := os.Open(filepath.Join(dir, "roles.cmf.jsonl"))
+func loadRoles(ctx context.Context, dir string) ([]cmf.Role, error) {
+	f, err := storage.Open(ctx, storage.Join(dir, cmf.RolesFile))
 	if err != nil {
 		return nil, err
 	}

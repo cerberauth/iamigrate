@@ -1,6 +1,7 @@
 package flatfile
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -29,14 +30,14 @@ type PrepareReport struct {
 // Prepare reads opts.In, normalizes every record per opts.Mapping, and
 // writes the result to opts.Out. The output exports exactly as the input
 // does with the mapping, but needs none.
-func Prepare(opts PrepareOptions) (PrepareReport, error) {
+func Prepare(ctx context.Context, opts PrepareOptions) (PrepareReport, error) {
 	if in, err := os.Stat(opts.In); err == nil {
 		if out, err := os.Stat(opts.Out); err == nil && os.SameFile(in, out) {
 			return PrepareReport{}, fmt.Errorf("flatfile: --out must differ from --in, which is never modified")
 		}
 	}
 
-	rows, err := readRows(opts.In, opts.InFormat, opts.Mapping.RecordsPath)
+	rows, err := readRows(ctx, opts.In, opts.InFormat, opts.Mapping.RecordsPath)
 	if err != nil {
 		return PrepareReport{}, err
 	}
@@ -55,5 +56,5 @@ func Prepare(opts PrepareOptions) (PrepareReport, error) {
 			report.Skipped = append(report.Skipped, connector.SkippedRecord{SourceID: id, Reason: reason})
 		}
 	}
-	return report, writeRows(opts.Out, opts.OutFormat, rows)
+	return report, writeRows(ctx, opts.Out, opts.OutFormat, rows)
 }
