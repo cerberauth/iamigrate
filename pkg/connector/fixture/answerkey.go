@@ -46,7 +46,7 @@ func WriteAnswerKey(ctx context.Context, path string, k AnswerKey) error {
 	if err != nil {
 		return fmt.Errorf("fixture: encoding answer-key.json: %w", err)
 	}
-	if err := storage.WriteFile(ctx, path, b); err != nil {
+	if err := storage.WriteFileAs(ctx, path, b, storage.RoleAnswerKey); err != nil {
 		return fmt.Errorf("fixture: writing %s: %w", path, err)
 	}
 	return nil

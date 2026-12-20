@@ -173,7 +173,18 @@ func Redact(s string) string {
 }
 
 // Open streams the file at uri: a local path or a URI of a registered scheme.
+// A file encrypted with age is decrypted on the fly, told by its header, with
+// the identities of ctx's Crypto.
 func Open(ctx context.Context, uri string) (io.ReadCloser, error) {
+	rc, err := openRaw(ctx, uri)
+	if err != nil {
+		return nil, err
+	}
+	return decrypting(ctx, uri, rc)
+}
+
+// openRaw streams the file at uri as it is stored.
+func openRaw(ctx context.Context, uri string) (io.ReadCloser, error) {
 	b, u, err := resolve(uri)
 	if err != nil {
 		return nil, err
@@ -215,7 +226,7 @@ func WriteFile(ctx context.Context, uri string, data []byte) error {
 
 // Exists reports whether a file is at uri.
 func Exists(ctx context.Context, uri string) (bool, error) {
-	r, err := Open(ctx, uri)
+	r, err := openRaw(ctx, uri)
 	if errors.Is(err, ErrNotExist) {
 		return false, nil
 	}

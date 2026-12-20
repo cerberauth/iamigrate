@@ -83,7 +83,7 @@ func newTestdataGenerateCmd() *cobra.Command {
 			}
 
 			usersPath, newWriter := usersOutput(outDir, noGzip)
-			f, err := storage.Create(cmd.Context(), usersPath)
+			f, err := storage.CreateAs(cmd.Context(), usersPath, storage.RoleUsers)
 			if err != nil {
 				return err
 			}
@@ -138,6 +138,7 @@ func newTestdataGenerateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&noAnswerKey, "no-answer-key", false, "skip writing answer-key.json")
 	cmd.Flags().BoolVar(&noGzip, "no-gzip", false, "write users.cmf.jsonl uncompressed instead of users.cmf.jsonl.gz")
 
+	addEncryptFlags(cmd)
 	return cmd
 }
 

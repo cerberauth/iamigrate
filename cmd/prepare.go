@@ -64,5 +64,6 @@ func newPrepareCmd() *cobra.Command {
 	cmd.Flags().StringVar(&out, "out", "", "file to write; must differ from --in")
 	_ = cmd.MarkFlagRequired("out")
 	cmd.Flags().StringVar(&outFormat, "out-format", "", "output format: csv|json (default: the input format)")
+	addCryptoFlags(cmd)
 	return cmd
 }

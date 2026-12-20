@@ -26,6 +26,7 @@ func newRollbackCmd() *cobra.Command {
 			"else by looking it up by identifier. Nothing else is deleted. With --report, only the users " +
 			"that import created are.",
 	}
+	addCryptoFlags(cmd)
 	cmd.AddCommand(newRollbackAuth0Cmd())
 	cmd.AddCommand(newRollbackKratosCmd())
 	return cmd
@@ -144,7 +145,7 @@ func runRollback(cmd *cobra.Command, flags rollbackFlags, target string, deleter
 	if out == "" {
 		out = storage.Join(storage.Dir(flags.in), "rollback-report.json")
 	}
-	if err := storage.WriteFile(cmd.Context(), out, b); err != nil {
+	if err := storage.WriteFileAs(cmd.Context(), out, b, storage.RoleReport); err != nil {
 		return err
 	}
 	printRollbackSummary(cmd.OutOrStdout(), report, out)

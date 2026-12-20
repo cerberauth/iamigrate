@@ -1,8 +1,11 @@
 package jobs_test
 
 import (
+	"bytes"
 	"context"
+	"filippo.io/age"
 	"fmt"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"io"
 	"os"
 	"path/filepath"
@@ -341,4 +344,37 @@ func TestImportStepLetsTheTargetResolveItsConnection(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, jobs.Done, j.State, j.Error)
 	require.Equal(t, "resolved", tgt.opts.ConnectionID)
+}
+
+func TestStepsEncryptTheFilesTheyWriteToTheJobsRecipients(t *testing.T) {
+	id, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	dir := t.TempDir()
+	users := filepath.Join(dir, "users.cmf.jsonl.gz")
+	src, tgt := &fakeSource{users: fakeUsers(3)}, &fakeTarget{chunkSize: 2}
+	r, _ := newRunner(t, stepsFor(src, tgt))
+
+	j, err := r.Create(map[string]string{
+		jobs.ParamSource: "fake", jobs.ParamTarget: "fake", jobs.ParamUsers: users,
+		jobs.ParamEncrypt: "age:" + id.Recipient().String(),
+	})
+	require.NoError(t, err)
+	require.NotContains(t, j.Params, "identity", "a private key is never stored with the job")
+
+	// The recipients are enough to write, the identity is needed to read.
+	j, err = r.Run(context.Background(), j.ID)
+	require.NoError(t, err)
+	require.Equal(t, jobs.Failed, j.State)
+	require.Contains(t, j.Error, "--identity")
+	stored, err := os.ReadFile(users)
+	require.NoError(t, err)
+	require.True(t, bytes.HasPrefix(stored, []byte("age-encryption.org/v1")), "the users file is encrypted")
+
+	ctx := storage.WithCrypto(context.Background(), storage.Crypto{Identities: []age.Identity{id}})
+	_, err = r.Retry(j.ID, jobs.Validating)
+	require.NoError(t, err)
+	j, err = r.Run(ctx, j.ID)
+	require.NoError(t, err)
+	require.Equal(t, jobs.Done, j.State, j.Error)
+	require.Len(t, j.Report.Succeeded, 3)
 }

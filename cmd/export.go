@@ -140,7 +140,7 @@ func newExportCmd() *cobra.Command {
 			// The users file becomes visible only once the export is
 			// complete and approved, so a failed or vetoed run leaves none.
 			usersPath, newWriter := usersOutput(outDir, noGzip)
-			users, err := storage.Create(cmd.Context(), usersPath)
+			users, err := storage.CreateAs(cmd.Context(), usersPath, storage.RoleUsers)
 			if err != nil {
 				return err
 			}
@@ -163,6 +163,12 @@ func newExportCmd() *cobra.Command {
 			}
 
 			w := newWriter(dst)
+			// The metadata keys are collected as the final users file is written:
+			// it may be encrypted, and is not read back.
+			keys := newMetadataKeys()
+			if pass == nil {
+				w.Observe(keys.add)
+			}
 			var manifest connector.Manifest
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
@@ -211,7 +217,7 @@ func newExportCmd() *cobra.Command {
 				if err := raw.Close(); err != nil {
 					return err
 				}
-				if err := rewriteExport(ctx, pass, rawPath, usersSum, newWriter, &manifest); err != nil {
+				if err := rewriteExport(ctx, pass, rawPath, usersSum, newWriter, &manifest, keys.add); err != nil {
 					return err
 				}
 			}
@@ -236,10 +242,7 @@ func newExportCmd() *cobra.Command {
 
 			// Recognized columns need no manual edits; any custom column
 			// that landed in app_metadata is flagged as a manual step.
-			appKeys, userKeys, err := collectMetadataKeys(ctx, usersPath)
-			if err != nil {
-				return err
-			}
+			appKeys, userKeys := keys.sorted()
 			m := mapping.Scaffold("", "", appKeys, userKeys)
 			// Keep how the file's columns were read next to the export, and
 			// don't lose it when --mapping is the file written here.
@@ -274,38 +277,31 @@ func newExportCmd() *cobra.Command {
 	cmd.Flags().StringSliceVar(&a0Export.Fields, "fields", nil, "export only these user attributes, comma-separated; user_id is always exported (default: all of "+strings.Join(auth0.ExportFields, ",")+"; auth0 source)")
 	cmd.Flags().IntVar(&a0Export.Limit, "limit", 0, "export at most this many users, to try an export on a sample (default: no limit; auth0 and azure-ad-b2c sources)")
 	addHooksFlag(cmd)
+	addCryptoFlags(cmd)
 	cmd.Flags().BoolVar(&noGzip, "no-gzip", false, "write users.cmf.jsonl uncompressed instead of users.cmf.jsonl.gz")
 	return cmd
 }
 
-// collectMetadataKeys scans an already-written CMF file for distinct
-// app_metadata/user_metadata keys, so `export` can flag them as manual
-// mapping steps instead of silently passing them through.
-func collectMetadataKeys(ctx context.Context, usersPath string) (appKeys, userKeys []string, err error) {
-	r, err := cmf.OpenFile(ctx, usersPath)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer r.Close()
+// metadataKeys collects the distinct app_metadata/user_metadata keys of the
+// users an export writes, so `export` can flag them as manual mapping steps
+// instead of silently passing them through.
+type metadataKeys struct{ app, user map[string]bool }
 
-	appSeen := map[string]bool{}
-	userSeen := map[string]bool{}
-	for {
-		u, err := r.ReadUser()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		for k := range u.AppMetadata {
-			appSeen[k] = true
-		}
-		for k := range u.UserMetadata {
-			userSeen[k] = true
-		}
+func newMetadataKeys() *metadataKeys {
+	return &metadataKeys{app: map[string]bool{}, user: map[string]bool{}}
+}
+
+func (m *metadataKeys) add(u cmf.User) {
+	for k := range u.AppMetadata {
+		m.app[k] = true
 	}
-	return sortedKeys(appSeen), sortedKeys(userSeen), nil
+	for k := range u.UserMetadata {
+		m.user[k] = true
+	}
+}
+
+func (m *metadataKeys) sorted() (app, user []string) {
+	return sortedKeys(m.app), sortedKeys(m.user)
 }
 
 func sortedKeys(m map[string]bool) []string {

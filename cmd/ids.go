@@ -69,7 +69,7 @@ func newIDsAssignCmd() *cobra.Command {
 
 			// Visible only once complete, so a failed call never leaves a
 			// partial file at --out.
-			o, err := storage.Create(cmd.Context(), out)
+			o, err := storage.CreateAs(cmd.Context(), out, storage.RoleUsers)
 			if err != nil {
 				return err
 			}
@@ -100,5 +100,6 @@ func newIDsAssignCmd() *cobra.Command {
 	for _, f := range []string{"in", "out", "mapping", "target"} {
 		_ = cmd.MarkFlagRequired(f)
 	}
+	addCryptoFlags(cmd)
 	return cmd
 }

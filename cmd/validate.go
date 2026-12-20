@@ -177,6 +177,7 @@ func newValidateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&schemaFile, "schema-file", "", "Kratos identity schema JSON path, to check traits against (only with --target kratos)")
 	cmd.Flags().StringVar(&connectionConfig, "connection-config", "", "Auth0 connection JSON path, to tighten username/identifier rules (only with --target auth0)")
 	addHooksFlag(cmd)
+	addIdentityFlag(cmd)
 	_ = cmd.MarkFlagRequired("in")
 	_ = cmd.MarkFlagRequired("target")
 	return cmd

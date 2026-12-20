@@ -193,7 +193,7 @@ func writeRows(ctx context.Context, path string, format Format, rows []map[strin
 }
 
 func writeCSV(ctx context.Context, path string, rows []map[string]string) error {
-	f, err := storage.Create(ctx, path)
+	f, err := storage.CreateAs(ctx, path, storage.RoleUsers)
 	if err != nil {
 		return fmt.Errorf("flatfile: creating %s: %w", storage.Redact(path), err)
 	}
@@ -259,7 +259,7 @@ func writeJSON(ctx context.Context, path string, rows []map[string]string) error
 	if err != nil {
 		return err
 	}
-	if err := storage.WriteFile(ctx, path, b); err != nil {
+	if err := storage.WriteFileAs(ctx, path, b, storage.RoleUsers); err != nil {
 		return fmt.Errorf("flatfile: writing %s: %w", storage.Redact(path), err)
 	}
 	return nil
