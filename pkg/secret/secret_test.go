@@ -8,8 +8,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/cerberauth/iamigrate/pkg/secret"
 	"github.com/stretchr/testify/assert"
@@ -161,4 +165,77 @@ func TestBearerTransportDoesNotRetryALiteral(t *testing.T) {
 	resp.Body.Close()
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 	assert.Equal(t, 1, calls)
+}
+
+func TestLeasedSecretsAreRenewedOrFetchedAgain(t *testing.T) {
+	ctx := context.Background()
+	fetches, renewals := 0, 0
+	renewable := true
+	secret.RegisterLeased("leasetest", func(_ context.Context, ref string) (string, *secret.Lease, error) {
+		fetches++
+		l := &secret.Lease{Expires: time.Now().Add(time.Hour)}
+		if strings.HasSuffix(ref, "/short") {
+			l.Expires = time.Now().Add(time.Second) // inside the renewal margin
+		}
+		if renewable {
+			l.Renew = func(context.Context) (time.Time, error) {
+				renewals++
+				return time.Now().Add(time.Hour), nil
+			}
+		}
+		return "creds-" + strconv.Itoa(fetches), l, nil
+	})
+
+	// A long lease is cached.
+	v, _ := secret.Resolve(ctx, "leasetest://db/long")
+	v2, _ := secret.Resolve(ctx, "leasetest://db/long")
+	assert.Equal(t, v, v2)
+	assert.Equal(t, 1, fetches)
+
+	// A lease about to expire is renewed, not fetched again.
+	v, _ = secret.Resolve(ctx, "leasetest://db/short")
+	before := fetches
+	v2, _ = secret.Resolve(ctx, "leasetest://db/short")
+	assert.Equal(t, v, v2)
+	assert.Equal(t, before, fetches)
+	assert.Equal(t, 1, renewals)
+
+	// One that can't be renewed is fetched again.
+	renewable = false
+	secret.Invalidate("leasetest://db/short")
+	_, _ = secret.Resolve(ctx, "leasetest://db/short")
+	before = fetches
+	_, _ = secret.Resolve(ctx, "leasetest://db/short")
+	assert.Equal(t, before+1, fetches)
+}
+
+// Concurrent uses of a leased secret about to expire renew it once, without
+// racing on the cached lease.
+func TestConcurrentResolvesRenewALeaseOnce(t *testing.T) {
+	var renewals atomic.Int32
+	secret.RegisterLeased("leaseconc", func(context.Context, string) (string, *secret.Lease, error) {
+		return "creds", &secret.Lease{
+			Expires: time.Now().Add(time.Second), // inside the renewal margin
+			Renew: func(context.Context) (time.Time, error) {
+				renewals.Add(1)
+				return time.Now().Add(time.Hour), nil
+			},
+		}, nil
+	})
+	ctx := context.Background()
+	_, err := secret.Resolve(ctx, "leaseconc://db/creds")
+	require.NoError(t, err)
+
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			v, err := secret.Resolve(ctx, "leaseconc://db/creds")
+			assert.NoError(t, err)
+			assert.Equal(t, "creds", v)
+		}()
+	}
+	wg.Wait()
+	assert.Equal(t, int32(1), renewals.Load())
 }

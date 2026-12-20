@@ -248,6 +248,33 @@ jobs:
         env:
           LOWKEY_VAULT_URL: https://localhost:8443
 
+  vault:
+    name: Secrets vault:// (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Vault
+            image: hashicorp/vault:2.2.2 # renovate: datasource=docker depName=hashicorp/vault
+          - name: OpenBao
+            image: openbao/openbao:2.7.4 # renovate: datasource=docker depName=openbao/openbao
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start the server
+        run: docker compose -f .docker/vault/docker-compose.yml up --wait
+        env:
+          VAULT_IMAGE: ${{ matrix.image }}
+      - name: Test
+        run: go test ./pkg/secret/vault/... -run TestDevServer -count=1 -v
+        env:
+          VAULT_ADDR: http://127.0.0.1:8200
+          VAULT_TOKEN: root
+
   # Auth0 is a hosted service with a single, always-current Management API
   # (v2): there is no version to pin, and no emulator. This runs the real login
   # test against a dedicated dev tenant, only where its secrets exist (never
