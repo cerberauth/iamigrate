@@ -67,8 +67,11 @@ Wherever iamigrate takes a credential, it also takes a reference `<scheme>://...
 | `env://NAME` | the environment variable `NAME` |
 | `file:///path` | the content of the file, without its trailing newline (a mounted Kubernetes secret) |
 | `vault://<mount>/<path>[#key]` | a secret of HashiCorp Vault or OpenBao |
+| `awssm://<name or ARN>[?stage=...\|version=...][#key]` | a secret of AWS Secrets Manager |
+| `awsssm://<name>[#key]` | a SecureString (or String) parameter of AWS Systems Manager Parameter Store |
 
 - `vault://secret/data/iamigrate#auth0_token` reads a KV v2 secret (the path names `data/`), `vault://kv/iamigrate#key` a KV v1 one, and `vault://database/creds/readonly#password` a dynamic secret, renewed shortly before its lease expires and read again when it can't be. `#key` selects a key of the secret's data, and may be left out when it holds only one. The address is `$VAULT_ADDR` (or `$BAO_ADDR`), the namespace `$VAULT_NAMESPACE`, a CA bundle `$VAULT_CACERT`. It authenticates with `$VAULT_TOKEN`, else AppRole (`$VAULT_ROLE_ID` and `$VAULT_SECRET_ID`, mount `$VAULT_APPROLE_MOUNT`), else Kubernetes (`$VAULT_K8S_ROLE`, mount `$VAULT_K8S_MOUNT`, token read from `$VAULT_K8S_JWT_FILE`), else `~/.vault-token`; a login is repeated when Vault refuses the token.
+- `awssm://iamigrate/prod#auth0_token` reads a key of a JSON secret; `?stage=AWSPREVIOUS` or `?version=<id>` picks a version (the current one without). `awsssm:///iamigrate/auth0_token` reads the parameter `/iamigrate/auth0_token` (a flat name is `awsssm://name`), decrypted. Credentials and the region come from the AWS SDK's default chain, `?region=` overrides the region (an ARN names its own), and `$AWS_ENDPOINT_URL_SECRETS_MANAGER` / `$AWS_ENDPOINT_URL_SSM` / `$AWS_ENDPOINT_URL` reach an emulator.
 - A value that is not a reference is a literal. A reference of an unregistered scheme is an error listing the registered ones; a SQL `--dsn` is a URL itself (`postgres://...`), so only a reference of a registered scheme is resolved.
 - A resolved value is cached for the life of the process. When the service refuses a credential that came from a reference (a 401 on a token, a rejected client secret), it is fetched again and the call retried once, so a rotated secret needs no restart.
 - A job stores the reference, never the resolved value, and values are never logged.
