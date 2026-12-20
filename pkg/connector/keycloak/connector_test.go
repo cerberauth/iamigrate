@@ -221,6 +221,29 @@ func TestConnectorExportDirectory(t *testing.T) {
 	require.Equal(t, cmf.MFAWebAuthn, u.MFAFactors[1].Type)
 }
 
+// A kc.sh export directory read through the storage layer: as a file:// URI
+// (listed like an object store prefix) and as a wildcard.
+func TestConnectorExportDirectoryURI(t *testing.T) {
+	dir := t.TempDir()
+	users := `{"realm": "acme", "users": [` + exportedUser + `]}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "acme-realm.json"), []byte(`{"realm": "acme"}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "acme-users-0.json"), []byte(users), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "unrelated.json"), []byte(`[]`), 0o600))
+
+	for _, path := range []string{
+		"file://" + filepath.ToSlash(dir),
+		filepath.Join(dir, "acme-users-*.json"),
+	} {
+		t.Run(path, func(t *testing.T) {
+			w := cmf.NewWriter(&bytes.Buffer{})
+			manifest, err := keycloak.New(nil).Export(context.Background(), w, keycloak.ExportOptions{Path: path})
+			require.NoError(t, err)
+			require.NoError(t, w.Close())
+			require.Equal(t, 1, manifest.RecordCount)
+		})
+	}
+}
+
 func TestConnectorExportRejectsMultiRealmFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "all.json")
 	require.NoError(t, os.WriteFile(path, []byte(`[{"realm": "a"}, {"realm": "b"}]`), 0o600))

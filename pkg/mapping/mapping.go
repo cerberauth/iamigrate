@@ -4,9 +4,10 @@
 package mapping
 
 import (
+	"context"
 	"fmt"
 
-	"github.com/cerberauth/x/fsx"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"gopkg.in/yaml.v3"
 )
 
@@ -196,7 +197,7 @@ type Mapping struct {
 
 // Load reads and parses a mapping.yaml file from path.
 func Load(path string) (Mapping, error) {
-	b, err := fsx.ReadFile(path)
+	b, err := storage.ReadFile(context.Background(), path)
 	if err != nil {
 		return Mapping{}, fmt.Errorf("mapping: reading %s: %w", path, err)
 	}
@@ -213,7 +214,7 @@ func Save(path string, m Mapping) error {
 	if err != nil {
 		return fmt.Errorf("mapping: encoding: %w", err)
 	}
-	if err := fsx.WriteFile(path, b, 0o600); err != nil {
+	if err := storage.WriteFile(context.Background(), path, b); err != nil {
 		return fmt.Errorf("mapping: writing %s: %w", path, err)
 	}
 	return nil

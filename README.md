@@ -35,6 +35,21 @@ export AUTH0_TOKEN=...
 iamigrate import auth0 --in ./fixtures/users.cmf.jsonl.gz --connection-id con_xxx
 ```
 
+## Files and URIs
+
+Every file path iamigrate takes or produces (`--in`, `--out`, `--mapping`, `--hooks`, `--passwords-out`, a job's work files) is a local path, a `file://` URI, or a URI of a registered storage scheme. No scheme is assumed: an unknown one is an error that lists the registered ones.
+
+| Scheme | Access |
+| --- | --- |
+| path, `file://` | read and write; a write goes to a temporary file renamed once complete |
+| `https://` | read-only |
+
+- A write becomes visible only once complete, so a failed run never leaves a truncated file.
+- A sibling file is found next to the one given: `--in s3://bucket/exports/users.cmf.jsonl.gz` reads `s3://bucket/exports/organizations.cmf.jsonl` too.
+- A wildcard in the last path element (`--in 'users-*.cmf.jsonl.gz'`, or a flat-file `--in 'users-*.csv.gz'`) reads every match, in lexical order, as one file.
+- `export` records the SHA-256 of each file it writes in `manifest.json`; `validate` and `import` refuse a file that no longer matches it.
+- A URI never carries a credential: a password in it, or a signed query string, is rejected. Credentials come from the provider's standard credential chain.
+
 ## Importing users without their passwords
 
 If you don't have the password hashes (yet) but the target needs a credential, give each user a unique random password in a copy of the CMF file:

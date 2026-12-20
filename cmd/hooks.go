@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"sync"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
@@ -21,8 +20,8 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/importprep"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
 	"github.com/cerberauth/iamigrate/pkg/reconcile"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/cerberauth/iamigrate/pkg/strategy"
-	"github.com/cerberauth/x/fsx"
 	"github.com/spf13/cobra"
 )
 
@@ -124,25 +123,17 @@ func exportPass(ctx context.Context, m mapping.Mapping) (*exportpass.Pass, error
 }
 
 // rewriteExport rewrites the users file in to out through pass.
-func rewriteExport(ctx context.Context, pass *exportpass.Pass, in, out string, newWriter func(io.Writer) *cmf.Writer, manifest *connector.Manifest) error {
-	r, closeIn, err := openReader(in)
+func rewriteExport(ctx context.Context, pass *exportpass.Pass, in string, out io.Writer, newWriter func(io.Writer) *cmf.Writer, manifest *connector.Manifest) error {
+	r, closeIn, err := openReader(ctx, in)
 	if err != nil {
 		return err
 	}
 	defer closeIn()
-	f, err := os.Create(out)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	w := newWriter(f)
+	w := newWriter(out)
 	if err := pass.Rewrite(ctx, r, w, manifest); err != nil {
 		return err
 	}
-	if err := w.Close(); err != nil {
-		return err
-	}
-	return f.Close()
+	return w.Close()
 }
 
 // conflicts applies m's conflict.on_duplicate to an import's report, once
@@ -160,7 +151,7 @@ func conflicts(m mapping.Mapping, target string, report *connector.ImportReport)
 // import: the import.conflict handler's decisions, then the mapping's
 // conflict.on_duplicate. in is the CMF users file the import read.
 func resolveConflicts(ctx context.Context, m mapping.Mapping, target connector.TargetConnector, report *connector.ImportReport, opts connector.ImportOptions, in string) error {
-	users := func() (*cmf.Reader, func(), error) { return openReader(in) }
+	users := func() (*cmf.Reader, func(), error) { return openReader(ctx, in) }
 	if err := importprep.ResolveConflicts(ctx, m, target, report, opts, users); err != nil {
 		return err
 	}
@@ -199,7 +190,7 @@ func verifyOptions(cmd *cobra.Command, ctx context.Context) (context.Context, er
 		}
 	}
 	if p, _ := cmd.Flags().GetString("report"); p != "" {
-		b, err := fsx.ReadFile(p)
+		b, err := storage.ReadFile(cmd.Context(), p)
 		if err != nil {
 			return ctx, err
 		}

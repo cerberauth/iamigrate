@@ -2,13 +2,13 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/ids"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/spf13/cobra"
 )
 
@@ -32,7 +32,7 @@ func newIDsAssignCmd() *cobra.Command {
 			"A job's export does this itself; use it for a users file that didn't come from one.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filepath.Clean(in) == filepath.Clean(out) {
+			if in == out || storage.IsLocal(in) && storage.IsLocal(out) && filepath.Clean(in) == filepath.Clean(out) {
 				return fmt.Errorf("--out must differ from --in")
 			}
 			tc, err := offlineTarget(target)
@@ -61,22 +61,15 @@ func newIDsAssignCmd() *cobra.Command {
 				return err
 			}
 
-			f, err := os.Open(in)
-			if err != nil {
-				return err
-			}
-			defer f.Close()
-			r, err := cmf.NewReader(f)
+			r, err := cmf.OpenFile(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
 			defer r.Close()
 
-			// Written aside and renamed on success, so a failed call never
-			// leaves a partial file at --out.
-			part := out + ".part"
-			defer os.Remove(part)
-			o, err := os.OpenFile(part, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+			// Visible only once complete, so a failed call never leaves a
+			// partial file at --out.
+			o, err := storage.Create(cmd.Context(), out)
 			if err != nil {
 				return err
 			}
@@ -92,10 +85,7 @@ func newIDsAssignCmd() *cobra.Command {
 			if err := w.Close(); err != nil {
 				return err
 			}
-			if err := o.Close(); err != nil {
-				return err
-			}
-			if err := os.Rename(part, out); err != nil {
+			if err := o.Commit(); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "assigned %s IDs to %d users -> %s\n", target, n, out)

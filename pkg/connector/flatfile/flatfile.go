@@ -79,11 +79,11 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	if !ok {
 		return connector.Manifest{}, fmt.Errorf("flatfile: Export requires flatfile.ExportOptions, got %T", eo)
 	}
-	dir, err := readDirectoryFiles(opts)
+	dir, err := readDirectoryFiles(ctx, opts)
 	if err != nil {
 		return connector.Manifest{}, err
 	}
-	rows, err := readRows(opts.Path, opts.Format, opts.Mapping.RecordsPath)
+	rows, err := readRows(ctx, opts.Path, opts.Format, opts.Mapping.RecordsPath)
 	if err != nil {
 		return connector.Manifest{}, err
 	}
@@ -293,7 +293,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 		report.Succeeded = append(report.Succeeded, u.SourceID)
 	}
 
-	if err := writeRows(c.targetPath, c.targetFormat, rows); err != nil {
+	if err := writeRows(ctx, c.targetPath, c.targetFormat, rows); err != nil {
 		return report, err
 	}
 	return report, nil

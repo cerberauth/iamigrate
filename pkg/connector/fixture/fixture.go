@@ -135,7 +135,7 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	}
 
 	if opts.AnswerKeyPath != "" {
-		if err := WriteAnswerKey(opts.AnswerKeyPath, answerKey); err != nil {
+		if err := WriteAnswerKey(ctx, opts.AnswerKeyPath, answerKey); err != nil {
 			return manifest, err
 		}
 	}

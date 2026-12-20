@@ -2,18 +2,18 @@ package cmd
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/cerberauth/iamigrate/pkg/connector"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
-	"github.com/cerberauth/x/fsx"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -94,7 +94,7 @@ func newRollbackKratosCmd() *cobra.Command {
 func runRollback(cmd *cobra.Command, flags rollbackFlags, target string, deleter connector.Deleter) error {
 	var importReport *connector.ImportReport
 	if flags.importPath != "" {
-		b, err := os.ReadFile(flags.importPath)
+		b, err := storage.ReadFile(cmd.Context(), flags.importPath)
 		if err != nil {
 			return err
 		}
@@ -103,7 +103,7 @@ func runRollback(cmd *cobra.Command, flags rollbackFlags, target string, deleter
 			return fmt.Errorf("reading %s: %w", flags.importPath, err)
 		}
 	}
-	reqs, err := rollbackRequests(flags.in, importReport)
+	reqs, err := rollbackRequests(cmd.Context(), flags.in, importReport)
 	if err != nil {
 		return err
 	}
@@ -142,9 +142,9 @@ func runRollback(cmd *cobra.Command, flags rollbackFlags, target string, deleter
 	}
 	out := flags.out
 	if out == "" {
-		out = filepath.Join(filepath.Dir(flags.in), "rollback-report.json")
+		out = storage.Join(storage.Dir(flags.in), "rollback-report.json")
 	}
-	if err := fsx.WriteFile(out, b, 0o600); err != nil {
+	if err := storage.WriteFile(cmd.Context(), out, b); err != nil {
 		return err
 	}
 	printRollbackSummary(cmd.OutOrStdout(), report, out)
@@ -154,8 +154,8 @@ func runRollback(cmd *cobra.Command, flags rollbackFlags, target string, deleter
 // rollbackRequests reads the users of the CMF file at in, keeping only
 // those importReport (when set) succeeded with, along with the target ID it
 // recorded for them.
-func rollbackRequests(in string, importReport *connector.ImportReport) ([]connector.DeleteRequest, error) {
-	r, closeFn, err := openReader(in)
+func rollbackRequests(ctx context.Context, in string, importReport *connector.ImportReport) ([]connector.DeleteRequest, error) {
+	r, closeFn, err := openReader(ctx, in)
 	if err != nil {
 		return nil, err
 	}

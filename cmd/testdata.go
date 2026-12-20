@@ -1,16 +1,14 @@
 package cmd
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
 	"github.com/cerberauth/iamigrate/pkg/connector/fixture"
-	"github.com/cerberauth/x/fsx"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/spf13/cobra"
 )
 
@@ -65,13 +63,13 @@ func newTestdataGenerateCmd() *cobra.Command {
 				identifiers = append(identifiers, spec)
 			}
 
-			if err := os.MkdirAll(outDir, 0o755); err != nil {
+			if err := storage.MkdirAll(cmd.Context(), outDir); err != nil {
 				return err
 			}
 
 			answerKeyPath := ""
 			if !noAnswerKey {
-				answerKeyPath = filepath.Join(outDir, "answer-key.json")
+				answerKeyPath = storage.Join(outDir, "answer-key.json")
 			}
 
 			opts := fixture.ExportOptions{
@@ -85,13 +83,14 @@ func newTestdataGenerateCmd() *cobra.Command {
 			}
 
 			usersPath, newWriter := usersOutput(outDir, noGzip)
-			f, err := os.Create(usersPath)
+			f, err := storage.Create(cmd.Context(), usersPath)
 			if err != nil {
 				return err
 			}
 			defer f.Close()
+			sum := storage.WithSHA256(f)
 
-			w := newWriter(f)
+			w := newWriter(sum)
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
 			bar.Stage("generating users", count)
@@ -103,12 +102,18 @@ func newTestdataGenerateCmd() *cobra.Command {
 			if err := w.Close(); err != nil {
 				return err
 			}
-
-			if err := writeManifest(outDir, manifest); err != nil {
+			if err := f.Commit(); err != nil {
 				return err
 			}
-			if err := writeGitignore(outDir); err != nil {
+
+			manifest.Files = map[string]string{storage.Base(usersPath): sum.SHA256()}
+			if err := connector.WriteManifest(ctx, outDir, manifest); err != nil {
 				return err
+			}
+			if storage.IsLocal(outDir) {
+				if err := writeGitignore(ctx, outDir); err != nil {
+					return err
+				}
 			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "generated %d users -> %s\n", manifest.RecordCount, usersPath)
@@ -137,27 +142,19 @@ func newTestdataGenerateCmd() *cobra.Command {
 // noGzip. Importers detect either format.
 func usersOutput(outDir string, noGzip bool) (string, func(io.Writer) *cmf.Writer) {
 	if noGzip {
-		return filepath.Join(outDir, "users.cmf.jsonl"), cmf.NewPlainWriter
+		return storage.Join(outDir, "users.cmf.jsonl"), cmf.NewPlainWriter
 	}
-	return filepath.Join(outDir, "users.cmf.jsonl.gz"), cmf.NewWriter
-}
-
-func writeManifest(outDir string, m connector.Manifest) error {
-	b, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return err
-	}
-	return fsx.WriteFile(filepath.Join(outDir, "manifest.json"), b, 0o600)
+	return storage.Join(outDir, "users.cmf.jsonl.gz"), cmf.NewWriter
 }
 
 // writeGitignore ensures answer-key.json is gitignored in the output
 // directory.
-func writeGitignore(outDir string) error {
-	path := filepath.Join(outDir, ".gitignore")
-	if exists, err := fsx.FileExists(path); err != nil {
+func writeGitignore(ctx context.Context, outDir string) error {
+	path := storage.Join(outDir, ".gitignore")
+	if exists, err := storage.Exists(ctx, path); err != nil {
 		return err
 	} else if exists {
 		return nil // don't clobber an existing one
 	}
-	return fsx.WriteFile(path, []byte("answer-key.json\n"), 0o600)
+	return storage.WriteFile(ctx, path, []byte("answer-key.json\n"))
 }

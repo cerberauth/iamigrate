@@ -118,12 +118,17 @@ type SkippedRecord struct {
 }
 
 // Manifest summarizes an export run: record counts, per-algorithm hash
-// counts, non-portable MFA counts, and any skipped records.
+// counts, non-portable MFA counts, any skipped records, and the SHA-256 of
+// each file the export wrote.
 type Manifest struct {
 	RecordCount          int                   `json:"record_count"`
 	HashAlgorithmCounts  map[cmf.Algorithm]int `json:"hash_algorithm_counts,omitempty"`
 	NonPortableMFACounts map[cmf.MFAType]int   `json:"non_portable_mfa_counts,omitempty"`
 	SkippedRecords       []SkippedRecord       `json:"skipped_records,omitempty"`
+	// Files maps the name of each file the export wrote, next to its
+	// manifest, to the hex SHA-256 of its bytes as stored. validate and
+	// import check a file against it when it is there.
+	Files map[string]string `json:"files,omitempty"`
 }
 
 // ImportError is a single user's failure during a target import.

@@ -4,7 +4,6 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector/fixture"
 	"github.com/cerberauth/iamigrate/pkg/password"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/spf13/cobra"
 )
 
@@ -90,29 +90,19 @@ type setPasswordsStats struct{ total, set int }
 // opts selects. On failure, the output files are removed rather than left
 // half-written.
 func runSetPasswords(cmd *cobra.Command, opts setPasswordsOptions) (stats setPasswordsStats, err error) {
-	in, err := os.Open(opts.in)
-	if err != nil {
-		return stats, err
-	}
-	defer in.Close()
-	r, err := cmf.NewReader(in)
+	ctx := cmd.Context()
+	r, err := cmf.OpenFile(ctx, opts.in)
 	if err != nil {
 		return stats, err
 	}
 	defer r.Close()
 
-	outFile, err := os.Create(opts.out)
+	// Neither output is visible until the run is complete: a failure leaves
+	// neither behind.
+	outFile, err := storage.Create(ctx, opts.out)
 	if err != nil {
 		return stats, err
 	}
-	created := []string{opts.out}
-	defer func() {
-		if err != nil {
-			for _, p := range created {
-				_ = os.Remove(p)
-			}
-		}
-	}()
 	defer outFile.Close()
 
 	newWriter := cmf.NewPlainWriter
@@ -122,17 +112,15 @@ func runSetPasswords(cmd *cobra.Command, opts setPasswordsOptions) (stats setPas
 	w := newWriter(outFile)
 
 	var creds *csv.Writer
+	var passwordsFile storage.Writer
 	if opts.passwordsOut != "" {
-		// 0600 from creation, since the file holds cleartext secrets.
-		pf, err := os.OpenFile(opts.passwordsOut, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+		// Local files are written 0600, since the file holds cleartext secrets.
+		pf, err := storage.Create(ctx, opts.passwordsOut)
 		if err != nil {
 			return stats, err
 		}
-		created = append(created, opts.passwordsOut)
 		defer pf.Close()
-		if err := pf.Chmod(0o600); err != nil { // an existing file keeps its old mode otherwise
-			return stats, err
-		}
+		passwordsFile = pf
 		creds = csv.NewWriter(pf)
 		if err := creds.Write([]string{"source_id", "email", "username", "phone", "password"}); err != nil {
 			return stats, err
@@ -141,7 +129,7 @@ func runSetPasswords(cmd *cobra.Command, opts setPasswordsOptions) (stats setPas
 
 	_, bar := startProgress(cmd)
 	defer bar.Done()
-	bar.Stage("setting passwords", countUsers(bar, opts.in))
+	bar.Stage("setting passwords", countUsers(ctx, bar, opts.in))
 
 	setter := newPasswordSetter(opts)
 	for {
@@ -181,6 +169,12 @@ func runSetPasswords(cmd *cobra.Command, opts setPasswordsOptions) (stats setPas
 		if err := creds.Error(); err != nil {
 			return stats, err
 		}
+		if err := passwordsFile.Commit(); err != nil {
+			return stats, err
+		}
+	}
+	if err := outFile.Commit(); err != nil {
+		return stats, err
 	}
 	return stats, nil
 }

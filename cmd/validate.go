@@ -3,8 +3,6 @@ package cmd
 import (
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
@@ -18,6 +16,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/importprep"
 	"github.com/cerberauth/iamigrate/pkg/lifecycle"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/cerberauth/iamigrate/pkg/strategy"
 	"github.com/cerberauth/iamigrate/pkg/validate"
 	"github.com/spf13/cobra"
@@ -99,12 +98,10 @@ func newValidateCmd() *cobra.Command {
 				idStrategy, hooked = m.IDs.Target, strategy.NewValidator(set)
 			}
 
-			f, err := os.Open(in)
-			if err != nil {
+			if err := connector.VerifyFile(cmd.Context(), in); err != nil {
 				return err
 			}
-			defer f.Close()
-			r, err := cmf.NewReader(f)
+			r, err := cmf.OpenFile(cmd.Context(), in)
 			if err != nil {
 				return err
 			}
@@ -112,9 +109,9 @@ func newValidateCmd() *cobra.Command {
 
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
-			bar.Stage("checking users", countUsers(bar, in))
+			bar.Stage("checking users", countUsers(cmd.Context(), bar, in))
 
-			dir, err := connector.ReadDirectory(filepath.Dir(in))
+			dir, err := connector.ReadDirectory(cmd.Context(), storage.Dir(in))
 			if err != nil {
 				return err
 			}

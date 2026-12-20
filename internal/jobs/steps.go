@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -19,6 +18,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/lifecycle"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
 	"github.com/cerberauth/iamigrate/pkg/reconcile"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/cerberauth/iamigrate/pkg/strategy"
 	"github.com/cerberauth/iamigrate/pkg/validate"
 )
@@ -85,21 +85,37 @@ func usersPath(j *Job) (string, error) {
 	return p, nil
 }
 
-func openUsers(j *Job) (*cmf.Reader, func(), error) {
+func openUsers(ctx context.Context, j *Job) (*cmf.Reader, func(), error) {
 	path, err := usersPath(j)
 	if err != nil {
 		return nil, nil, err
 	}
-	f, err := os.Open(path)
+	if err := j.verifyUsers(ctx, path); err != nil {
+		return nil, nil, err
+	}
+	r, err := cmf.OpenFile(ctx, path)
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := cmf.NewReader(f)
-	if err != nil {
-		f.Close()
-		return nil, nil, err
+	return r, func() { r.Close() }, nil
+}
+
+// verifyUsers checks the users file against the SHA-256 the job's export
+// recorded for it, when the job exported it.
+func (j *Job) verifyUsers(ctx context.Context, path string) error {
+	if j.Manifest == nil {
+		return nil
 	}
-	return r, func() { r.Close(); f.Close() }, nil
+	parts, err := storage.Glob(ctx, path)
+	if err != nil {
+		return err
+	}
+	for _, part := range parts {
+		if err := j.Manifest.Verify(ctx, part); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c Connectors) export(ctx context.Context, j *Job) error {
@@ -121,14 +137,18 @@ func (c Connectors) export(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := storage.MkdirAll(ctx, storage.Dir(path)); err != nil {
 		return err
 	}
 
-	// Written aside and renamed on success, so a crash never leaves a
+	// Visible only once complete and approved, so a crash never leaves a
 	// truncated users file that looks like a finished export.
-	part := path + ".part"
-	defer os.Remove(part)
+	out, err := storage.Create(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	sum := storage.WithSHA256(out)
 	gz := strings.HasSuffix(path, ".gz")
 	var manifest connector.Manifest
 	exportTo := func(w *cmf.Writer) (err error) {
@@ -136,64 +156,60 @@ func (c Connectors) export(ctx context.Context, j *Job) error {
 		return err
 	}
 	if pass == nil {
-		if err := writeUsers(part, gz, exportTo); err != nil {
+		if err := writeUsers(sum, gz, exportTo); err != nil {
 			return err
 		}
 	} else {
 		// export.user and id.target run in a second pass over the export,
-		// so they work the same whatever the source connector.
-		raw := path + ".raw.part"
-		defer os.Remove(raw)
+		// so they work the same whatever the source connector. The first
+		// pass is kept in a local temporary file.
+		raw, err := os.CreateTemp("", "iamigrate-export-*.raw")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(raw.Name())
+		defer raw.Close()
 		if err := writeUsers(raw, false, exportTo); err != nil {
 			return err
 		}
-		if err := rewriteUsers(ctx, pass, raw, part, gz, &manifest); err != nil {
+		if err := rewriteUsers(ctx, pass, raw.Name(), sum, gz, &manifest); err != nil {
 			return err
 		}
 	}
-	// Asked before the rename, so a vetoed export leaves no users file.
+	// Asked before the commit, so a vetoed export leaves no users file.
 	if err := lifecycle.ExportAfter(ctx, manifest); err != nil {
 		return err
 	}
-	if err := os.Rename(part, path); err != nil {
+	if err := out.Commit(); err != nil {
 		return err
 	}
-	if err := connector.WriteDirectory(filepath.Dir(path), src); err != nil {
+	manifest.Files = map[string]string{storage.Base(path): sum.SHA256()}
+	dirSums, err := connector.WriteDirectory(ctx, storage.Dir(path), src)
+	if err != nil {
 		return err
+	}
+	for name, s := range dirSums {
+		manifest.Files[name] = s
 	}
 	j.Manifest = &manifest
 	return nil
 }
 
-// writeUsers creates path and writes CMF users to it with write, gzipped
-// if gz.
-func writeUsers(path string, gz bool, write func(w *cmf.Writer) error) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	w := cmf.NewPlainWriter(f)
+// writeUsers writes CMF users to out with write, gzipped if gz.
+func writeUsers(out io.Writer, gz bool, write func(w *cmf.Writer) error) error {
+	w := cmf.NewPlainWriter(out)
 	if gz {
-		w = cmf.NewWriter(f)
+		w = cmf.NewWriter(out)
 	}
 	if err := write(w); err != nil {
 		return err
 	}
-	if err := w.Close(); err != nil {
-		return err
-	}
-	return f.Close()
+	return w.Close()
 }
 
 // rewriteUsers copies the users file in to out through pass.
-func rewriteUsers(ctx context.Context, pass *exportpass.Pass, in, out string, gz bool, manifest *connector.Manifest) error {
-	f, err := os.Open(in)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	r, err := cmf.NewReader(f)
+func rewriteUsers(ctx context.Context, pass *exportpass.Pass, in string, out io.Writer, gz bool, manifest *connector.Manifest) error {
+	r, err := cmf.OpenFile(ctx, in)
 	if err != nil {
 		return err
 	}
@@ -267,7 +283,7 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 		}
 		idStrategy, hooked = m.IDs.Target, strategy.NewValidator(set)
 	}
-	r, closeFn, err := openUsers(j)
+	r, closeFn, err := openUsers(ctx, j)
 	if err != nil {
 		return err
 	}
@@ -278,7 +294,7 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	dir, err := connector.ReadDirectory(filepath.Dir(path))
+	dir, err := connector.ReadDirectory(ctx, storage.Dir(path))
 	if err != nil {
 		return err
 	}
@@ -370,15 +386,15 @@ func (c Connectors) importUsers(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(path)
-	if opts.Organizations, err = readOptional(dir, "organizations.cmf.jsonl", cmf.ReadOrganizations); err != nil {
+	dir := storage.Dir(path)
+	if opts.Organizations, err = readOptional(ctx, dir, cmf.OrganizationsFile, cmf.ReadOrganizations); err != nil {
 		return err
 	}
-	if opts.Roles, err = readOptional(dir, "roles.cmf.jsonl", cmf.ReadRoles); err != nil {
+	if opts.Roles, err = readOptional(ctx, dir, cmf.RolesFile, cmf.ReadRoles); err != nil {
 		return err
 	}
 
-	r, closeFn, err := openUsers(j)
+	r, closeFn, err := openUsers(ctx, j)
 	if err != nil {
 		return err
 	}
@@ -388,7 +404,7 @@ func (c Connectors) importUsers(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	users := func() (*cmf.Reader, func(), error) { return openUsers(j) }
+	users := func() (*cmf.Reader, func(), error) { return openUsers(ctx, j) }
 	if err := importprep.ResolveConflicts(ctx, m, tc, &report, opts, users); err != nil {
 		return err
 	}
@@ -402,7 +418,7 @@ func (c Connectors) verify(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	r, closeFn, err := openUsers(j)
+	r, closeFn, err := openUsers(ctx, j)
 	if err != nil {
 		return err
 	}
@@ -442,8 +458,8 @@ func (c Connectors) target(j *Job) (connector.TargetConnector, error) {
 
 // readOptional reads dir/name with read, or returns nil if there's no such
 // file.
-func readOptional[T any](dir, name string, read func(io.Reader) ([]T, error)) ([]T, error) {
-	f, err := os.Open(filepath.Join(dir, name))
+func readOptional[T any](ctx context.Context, dir, name string, read func(io.Reader) ([]T, error)) ([]T, error) {
+	f, err := storage.Open(ctx, storage.Join(dir, name))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

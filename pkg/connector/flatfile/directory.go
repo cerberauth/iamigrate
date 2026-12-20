@@ -60,7 +60,7 @@ func mapRecords(ctx context.Context, rows []map[string]string, rm *mapping.Recor
 
 // readFile reads f's records, found at rm's records path in JSON; none when
 // f names no file.
-func readFile(f File, rm *mapping.RecordMapping) ([]map[string]string, error) {
+func readFile(ctx context.Context, f File, rm *mapping.RecordMapping) ([]map[string]string, error) {
 	if f.Path == "" {
 		return nil, nil
 	}
@@ -68,7 +68,7 @@ func readFile(f File, rm *mapping.RecordMapping) ([]map[string]string, error) {
 	if rm != nil {
 		recordsPath = rm.RecordsPath
 	}
-	return readRows(f.Path, f.Format, recordsPath)
+	return readRows(ctx, f.Path, f.Format, recordsPath)
 }
 
 // mapOrganizations maps organization records: a source_id each, a name
@@ -248,20 +248,20 @@ func appendUnique(list []string, v string) []string {
 
 // readDirectoryFiles reads the organizations, roles and memberships files
 // opts names; nil when it names none of them.
-func readDirectoryFiles(opts ExportOptions) (*DirectoryRows, error) {
+func readDirectoryFiles(ctx context.Context, opts ExportOptions) (*DirectoryRows, error) {
 	if opts.Organizations.Path == "" && opts.Roles.Path == "" && opts.Memberships.Path == "" {
 		return nil, nil
 	}
 	m := opts.Mapping
 	var d DirectoryRows
 	var err error
-	if d.Organizations, err = readFile(opts.Organizations, m.Organizations); err != nil {
+	if d.Organizations, err = readFile(ctx, opts.Organizations, m.Organizations); err != nil {
 		return nil, err
 	}
-	if d.Roles, err = readFile(opts.Roles, m.Roles); err != nil {
+	if d.Roles, err = readFile(ctx, opts.Roles, m.Roles); err != nil {
 		return nil, err
 	}
-	if d.Memberships, err = readFile(opts.Memberships, m.Memberships); err != nil {
+	if d.Memberships, err = readFile(ctx, opts.Memberships, m.Memberships); err != nil {
 		return nil, err
 	}
 	return &d, nil

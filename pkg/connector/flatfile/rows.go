@@ -1,38 +1,78 @@
 package flatfile
 
 import (
+	"bufio"
 	"bytes"
+	"compress/gzip"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
-	"os"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/cerberauth/x/fsx"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 )
 
 // readRows loads path as a slice of string-keyed rows, regardless of
-// format, so rowToUser has one input shape to work from. recordsPath only
-// applies to JSON: see readJSON.
-func readRows(path string, format Format, recordsPath string) ([]map[string]string, error) {
+// format, so rowToUser has one input shape to work from. path is a local
+// path or a storage URI, gzip-compressed or not; a wildcard in its last
+// element (users-*.csv.gz) reads every matching part, in lexical order, as
+// one file. recordsPath only applies to JSON: see readJSON.
+func readRows(ctx context.Context, path string, format Format, recordsPath string) ([]map[string]string, error) {
+	var read func(ctx context.Context, path, recordsPath string) ([]map[string]string, error)
 	switch format {
 	case FormatCSV:
-		return readCSV(path)
+		read = func(ctx context.Context, path, _ string) ([]map[string]string, error) { return readCSV(ctx, path) }
 	case FormatJSON:
-		return readJSON(path, recordsPath)
+		read = readJSON
 	default:
 		return nil, fmt.Errorf("flatfile: unknown format %q", format)
 	}
+	parts, err := storage.Glob(ctx, path)
+	if err != nil {
+		return nil, fmt.Errorf("flatfile: %w", err)
+	}
+	var rows []map[string]string
+	for _, part := range parts {
+		r, err := read(ctx, part, recordsPath)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, r...)
+	}
+	return rows, nil
+}
+
+// readAll reads the file at path in full, gunzipping it when it is
+// gzip-compressed.
+func readAll(ctx context.Context, path string) ([]byte, error) {
+	rc, err := storage.Open(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	br := bufio.NewReader(rc)
+	var src io.Reader = br
+	if magic, _ := br.Peek(2); len(magic) == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
+		gz, err := gzip.NewReader(br)
+		if err != nil {
+			return nil, err
+		}
+		defer gz.Close()
+		src = gz
+	}
+	return io.ReadAll(src)
 }
 
 // utf8BOM is what spreadsheet exports prepend to a CSV; left in place it
 // becomes part of the first column's name.
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 
-func readCSV(path string) ([]map[string]string, error) {
-	b, err := fsx.ReadFile(path)
+func readCSV(ctx context.Context, path string) ([]map[string]string, error) {
+	b, err := readAll(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("flatfile: opening %s: %w", path, err)
 	}
@@ -64,8 +104,8 @@ func readCSV(path string) ([]map[string]string, error) {
 // object. Nested objects and arrays are flattened into dotted keys
 // (profile.name.first, emails.0.value), so a mapping addresses them the
 // same way it addresses a CSV column.
-func readJSON(path, recordsPath string) ([]map[string]string, error) {
-	b, err := fsx.ReadFile(path)
+func readJSON(ctx context.Context, path, recordsPath string) ([]map[string]string, error) {
+	b, err := readAll(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("flatfile: reading %s: %w", path, err)
 	}
@@ -141,44 +181,45 @@ func flatten(key string, v any, out map[string]string) {
 	}
 }
 
-func writeRows(path string, format Format, rows []map[string]string) error {
+func writeRows(ctx context.Context, path string, format Format, rows []map[string]string) error {
 	switch format {
 	case FormatCSV:
-		return writeCSV(path, rows)
+		return writeCSV(ctx, path, rows)
 	case FormatJSON:
-		return writeJSON(path, rows)
+		return writeJSON(ctx, path, rows)
 	default:
 		return fmt.Errorf("flatfile: unknown format %q", format)
 	}
 }
 
-func writeCSV(path string, rows []map[string]string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+func writeCSV(ctx context.Context, path string, rows []map[string]string) error {
+	f, err := storage.Create(ctx, path)
 	if err != nil {
-		return fmt.Errorf("flatfile: creating %s: %w", path, err)
+		return fmt.Errorf("flatfile: creating %s: %w", storage.Redact(path), err)
 	}
 	defer f.Close()
 
 	cw := csv.NewWriter(f)
-	defer cw.Flush()
-
-	if len(rows) == 0 {
-		return nil
-	}
-	header := columnOrder(rows)
-	if err := cw.Write(header); err != nil {
-		return err
-	}
-	for _, row := range rows {
-		rec := make([]string, len(header))
-		for i, col := range header {
-			rec[i] = row[col]
-		}
-		if err := cw.Write(rec); err != nil {
+	if len(rows) > 0 {
+		header := columnOrder(rows)
+		if err := cw.Write(header); err != nil {
 			return err
 		}
+		for _, row := range rows {
+			rec := make([]string, len(header))
+			for i, col := range header {
+				rec[i] = row[col]
+			}
+			if err := cw.Write(rec); err != nil {
+				return err
+			}
+		}
 	}
-	return cw.Error()
+	cw.Flush()
+	if err := cw.Error(); err != nil {
+		return err
+	}
+	return f.Commit()
 }
 
 // conventionalColumns is the column convention rowToUser reads, in the order
@@ -213,13 +254,13 @@ func columnOrder(rows []map[string]string) []string {
 	return append(cols, rest...)
 }
 
-func writeJSON(path string, rows []map[string]string) error {
+func writeJSON(ctx context.Context, path string, rows []map[string]string) error {
 	b, err := json.MarshalIndent(rows, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := fsx.WriteFile(path, b, 0o600); err != nil {
-		return fmt.Errorf("flatfile: writing %s: %w", path, err)
+	if err := storage.WriteFile(ctx, path, b); err != nil {
+		return fmt.Errorf("flatfile: writing %s: %w", storage.Redact(path), err)
 	}
 	return nil
 }
