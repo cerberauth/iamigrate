@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cerberauth/iamigrate/pkg/secret"
 	"github.com/cerberauth/iamigrate/pkg/storage"
 	"gopkg.in/yaml.v3"
 )
@@ -137,13 +138,14 @@ type HandlerConfig struct {
 }
 
 // WebhookConfig is an HTTP handler. The secret signs every request (see
-// Sign); it is read from the environment or a file, never written in
-// hooks.yaml, so the file can be shared and the secret never lands on a
-// persisted job.
+// Sign); it is read from the environment, a file or a secret reference
+// (vault://..., see package secret), never written in hooks.yaml, so the file
+// can be shared and the secret never lands on a persisted job.
 type WebhookConfig struct {
 	URL        string        `yaml:"url"`
 	SecretEnv  string        `yaml:"secret_env,omitempty"`
 	SecretFile string        `yaml:"secret_file,omitempty"`
+	SecretRef  string        `yaml:"secret_ref,omitempty"`
 	Timeout    time.Duration `yaml:"timeout,omitempty"`
 	// Retries is how many times a call failing with a 5xx, a 429 or a
 	// network error is retried; 3 when unset, none when 0.
@@ -327,8 +329,11 @@ func (w *WebhookConfig) validate() error {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("webhook: url %q must be an absolute http(s) URL", w.URL)
 	}
-	if (w.SecretEnv == "") == (w.SecretFile == "") {
-		return errors.New("webhook: exactly one of secret_env and secret_file is required")
+	if n := count(w.SecretEnv, w.SecretFile, w.SecretRef); n != 1 {
+		return errors.New("webhook: exactly one of secret_env, secret_file and secret_ref is required")
+	}
+	if w.SecretRef != "" && !secret.IsRef(w.SecretRef) {
+		return fmt.Errorf("webhook: secret_ref %q is not a reference (scheme://...)", w.SecretRef)
 	}
 	if w.Timeout < 0 || w.BatchSize < 0 || (w.Retries != nil && *w.Retries < 0) {
 		return errors.New("webhook: timeout, retries and batch_size can't be negative")
@@ -338,11 +343,29 @@ func (w *WebhookConfig) validate() error {
 
 // secret reads the webhook's signing secret.
 func (w *WebhookConfig) secret() ([]byte, error) {
+	if w.SecretRef != "" {
+		s, err := secret.Resolve(context.Background(), w.SecretRef)
+		if err != nil {
+			return nil, fmt.Errorf("webhook: %w", err)
+		}
+		return []byte(s), nil
+	}
 	s, err := ReadSecret("webhook", w.SecretEnv, w.SecretFile)
 	if err != nil {
 		return nil, err
 	}
 	return []byte(s), nil
+}
+
+// count returns how many of vs are set.
+func count(vs ...string) int {
+	n := 0
+	for _, v := range vs {
+		if v != "" {
+			n++
+		}
+	}
+	return n
 }
 
 func sortedKeys[V any](m map[string]V) []string {

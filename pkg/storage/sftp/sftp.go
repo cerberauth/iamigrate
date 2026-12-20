@@ -36,6 +36,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cerberauth/iamigrate/pkg/secret"
 	"github.com/cerberauth/iamigrate/pkg/storage"
 	pkgsftp "github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -136,12 +137,26 @@ func authMethods(identity string) ([]ssh.AuthMethod, func(), error) {
 	var methods []ssh.AuthMethod
 	release := func() {}
 	if identity != "" {
-		pem, err := os.ReadFile(identity)
-		if err != nil {
-			return nil, nil, fmt.Errorf("sftp: reading identity file: %w", err)
+		var pem []byte
+		if secret.IsRef(identity) {
+			v, err := secret.Resolve(context.Background(), identity)
+			if err != nil {
+				return nil, nil, fmt.Errorf("sftp: identity: %w", err)
+			}
+			pem, identity = []byte(v), secret.Redact(identity)
+		} else {
+			var err error
+			if pem, err = os.ReadFile(identity); err != nil {
+				return nil, nil, fmt.Errorf("sftp: reading identity file: %w", err)
+			}
 		}
 		var signer ssh.Signer
-		if pass := os.Getenv(EnvKeyPassphrase); pass != "" {
+		var err error
+		pass, err := secret.Resolve(context.Background(), os.Getenv(EnvKeyPassphrase))
+		if err != nil {
+			return nil, nil, fmt.Errorf("sftp: key passphrase: %w", err)
+		}
+		if pass != "" {
 			signer, err = ssh.ParsePrivateKeyWithPassphrase(pem, []byte(pass))
 		} else {
 			signer, err = ssh.ParsePrivateKey(pem)
@@ -157,6 +172,10 @@ func authMethods(identity string) ([]ssh.AuthMethod, func(), error) {
 		}
 	}
 	if pw := os.Getenv(EnvPassword); pw != "" {
+		pw, err := secret.Resolve(context.Background(), pw)
+		if err != nil {
+			return nil, nil, fmt.Errorf("sftp: password: %w", err)
+		}
 		methods = append(methods, ssh.Password(pw))
 	}
 	if len(methods) == 0 {

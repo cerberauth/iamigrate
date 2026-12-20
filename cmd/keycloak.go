@@ -27,9 +27,9 @@ func (f *keycloakFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.realm, "realm", "", "realm to import users into and check them in (or $KEYCLOAK_REALM)")
 	cmd.Flags().StringVar(&f.authRealm, "auth-realm", "", "realm the admin user or client authenticates in (or $KEYCLOAK_AUTH_REALM; default: --realm)")
 	cmd.Flags().StringVar(&f.clientID, "client-id", "", "client ID: a service-account client, or the client for --username (default admin-cli) (or $KEYCLOAK_CLIENT_ID)")
-	cmd.Flags().StringVar(&f.clientSecret, "client-secret", "", "client secret (or $KEYCLOAK_CLIENT_SECRET)")
+	cmd.Flags().StringVar(&f.clientSecret, "client-secret", "", "client secret, or a secret reference to it (or $KEYCLOAK_CLIENT_SECRET)")
 	cmd.Flags().StringVar(&f.username, "username", "", "admin username, to get a token via the password grant (or $KEYCLOAK_USERNAME)")
-	cmd.Flags().StringVar(&f.password, "password", "", "admin password (or $KEYCLOAK_PASSWORD)")
+	cmd.Flags().StringVar(&f.password, "password", "", "admin password, or a secret reference to it (or $KEYCLOAK_PASSWORD)")
 }
 
 // client builds an Admin API client from the flags, falling back to the

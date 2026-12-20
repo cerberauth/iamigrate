@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
+	"github.com/cerberauth/iamigrate/pkg/secret"
 	"github.com/spf13/cobra"
 )
 
@@ -21,9 +22,9 @@ type auth0Flags struct {
 
 func (f *auth0Flags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.domain, "domain", "", "Auth0 tenant domain (or $AUTH0_DOMAIN)")
-	cmd.Flags().StringVar(&f.token, "token", "", "Auth0 Management API token (or $AUTH0_TOKEN)")
+	cmd.Flags().StringVar(&f.token, "token", "", "Auth0 Management API token, or a secret reference to it (or $AUTH0_TOKEN)")
 	cmd.Flags().StringVar(&f.clientID, "client-id", "", "Machine-to-Machine application client ID, to get a token via client_credentials (or $AUTH0_CLIENT_ID; azure-ad-b2c source: app registration client ID, or $AZURE_CLIENT_ID)")
-	cmd.Flags().StringVar(&f.clientSecret, "client-secret", "", "Machine-to-Machine application client secret (or $AUTH0_CLIENT_SECRET; azure-ad-b2c source: app registration client secret, or $AZURE_CLIENT_SECRET)")
+	cmd.Flags().StringVar(&f.clientSecret, "client-secret", "", "Machine-to-Machine application client secret, or a secret reference to it (or $AUTH0_CLIENT_SECRET; azure-ad-b2c source: app registration client secret, or $AZURE_CLIENT_SECRET)")
 	cmd.MarkFlagsMutuallyExclusive("token", "client-id")
 	cmd.MarkFlagsMutuallyExclusive("token", "client-secret")
 }
@@ -50,6 +51,12 @@ func (f *auth0Flags) client() (*auth0.Client, error) {
 	}
 	baseURL := "https://" + domain + "/api/v2"
 	switch {
+	case secret.IsRef(token):
+		// A token given as a reference is resolved when a request is sent,
+		// and fetched again when the API refuses it.
+		c := auth0.NewClient(baseURL, "")
+		c.HTTP.Transport = secret.BearerTransport{Base: c.HTTP.Transport, Credential: token}
+		return c, nil
 	case token != "":
 		return auth0.NewClient(baseURL, token), nil
 	case clientID != "" && clientSecret != "":

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/cerberauth/iamigrate/pkg/connector/azureb2c"
+	"github.com/cerberauth/iamigrate/pkg/secret"
 	"github.com/spf13/cobra"
 )
 
@@ -42,6 +43,14 @@ func (f *azureB2CFlags) client() (*azureb2c.Client, error) {
 	token := f.accessToken
 	if f.clientID == "" && f.clientSecret == "" {
 		token = flagOrEnv(token, "AZURE_ACCESS_TOKEN")
+	}
+	if secret.IsRef(token) {
+		// A token given as a reference is resolved when a request is sent,
+		// and fetched again when Graph refuses it. The client only needs a
+		// non-empty token to start from.
+		c := azureb2c.NewClient("-")
+		c.HTTP.Transport = secret.BearerTransport{Base: c.HTTP.Transport, Credential: token}
+		return c, nil
 	}
 	if token != "" {
 		return azureb2c.NewClient(token), nil

@@ -58,6 +58,19 @@ Every file path iamigrate takes or produces (`--in`, `--out`, `--mapping`, `--ho
 - `sftp://user@host[:port]/path` checks the server's host key against a `known_hosts` file (`known_hosts=<file>`, `$IAMIGRATE_SFTP_KNOWN_HOSTS`, else `~/.ssh/known_hosts`) and refuses a host it doesn't list: there is no trust on first use. It authenticates with `identity_file=<private key>` (passphrase in `$IAMIGRATE_SFTP_KEY_PASSPHRASE`), else the SSH agent, else `$IAMIGRATE_SFTP_PASSWORD`.
 - A URI never carries a credential: a password in it, or a signed query string, is rejected. Credentials come from the provider's standard credential chain.
 
+## Secret references
+
+Wherever iamigrate takes a credential, it also takes a reference `<scheme>://...`, resolved when the credential is used: the Auth0, Azure AD B2C and Firebase tokens and client secrets, Keycloak's `--password` and `--client-secret`, Firebase's `--service-account` (a reference to the key's JSON) and `--hash-signer-key`, the AWS keys of Cognito, a SQL `--dsn`, the age `--identity`, the SFTP password and key, and a webhook handler's `secret_ref` in `hooks.yaml`. The values of the environment variables and files that `hooks.yaml` names (`secret_env`, `secret_file`) can be references too.
+
+| Scheme | Resolves to |
+| --- | --- |
+| `env://NAME` | the environment variable `NAME` |
+| `file:///path` | the content of the file, without its trailing newline (a mounted Kubernetes secret) |
+
+- A value that is not a reference is a literal. A reference of an unregistered scheme is an error listing the registered ones; a SQL `--dsn` is a URL itself (`postgres://...`), so only a reference of a registered scheme is resolved.
+- A resolved value is cached for the life of the process. When the service refuses a credential that came from a reference (a 401 on a token, a rejected client secret), it is fetched again and the call retried once, so a rotated secret needs no restart.
+- A job stores the reference, never the resolved value, and values are never logged.
+
 ## Encrypting files
 
 CMF files hold password hashes and MFA factors, and `set-passwords` and `testdata generate` write cleartext passwords and an answer key. Every command that writes them takes `--encrypt age:<recipient>` (repeatable; an `age1...` or post-quantum `age1pq1...` key, or an SSH public key). It applies to the CMF files, the passwords file, the answer key and the reports. Encryption is streaming, after gzip: compress, then encrypt.
