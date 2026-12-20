@@ -233,7 +233,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: test
 
   azurekeyvault:
-    name: Encryption azurekeyvault:// (Lowkey Vault)
+    name: Azure Key Vault azurekeyvault:// and azkv:// (Lowkey Vault)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -244,7 +244,7 @@ jobs:
       - name: Start Lowkey Vault
         run: docker compose -f .docker/lowkey-vault/docker-compose.yml up --wait
       - name: Test
-        run: go test ./pkg/storage/azurekeyvault/... -run TestLowkeyVault -count=1 -v
+        run: go test ./pkg/storage/azurekeyvault/... ./pkg/secret/azkv/... -run TestLowkeyVault -count=1 -v
         env:
           LOWKEY_VAULT_URL: https://localhost:8443
 
