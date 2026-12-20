@@ -53,7 +53,7 @@ func WriteDirectory(ctx context.Context, dir string, src SourceConnector) (map[s
 		name string
 		b    []byte
 	}{{cmf.OrganizationsFile, orgs.Bytes()}, {cmf.RolesFile, roles.Bytes()}} {
-		if err := storage.WriteFile(ctx, storage.Join(dir, f.name), f.b); err != nil {
+		if err := storage.WriteFileAs(ctx, storage.Join(dir, f.name), f.b, storage.RoleDirectory); err != nil {
 			return nil, err
 		}
 		sum := sha256.Sum256(f.b)

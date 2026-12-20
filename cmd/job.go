@@ -19,6 +19,7 @@ import (
 	_ "github.com/cerberauth/iamigrate/internal/jobs/s3store"     // s3:// job stores
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/cerberauth/iamigrate/pkg/progress"
+	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/cerberauth/x/telemetryx"
 	"github.com/getargvio/argvio-go"
 	"github.com/spf13/cobra"
@@ -80,6 +81,7 @@ func newJobCmd() *cobra.Command {
 		}
 		return nil
 	}
+	addIdentityFlag(cmd)
 	cmd.AddCommand(newJobCreateCmd(&f), newJobRunCmd(&f), newJobRetryCmd(&f), newJobDeliverCmd(&f), newJobStatusCmd(&f), newJobReportCmd(&f))
 	return cmd
 }
@@ -119,6 +121,7 @@ func checkJobParams(params map[string]string) error {
 func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	var (
 		source, target, users, mappingPath, connectionID string
+		encrypt                                          []string
 		upsert                                           bool
 		p                                                = map[string]*string{}
 	)
@@ -143,6 +146,12 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 			set(jobs.ParamSource, source)
 			set(jobs.ParamMapping, mappingPath)
 			set(jobs.ParamConnectionID, connectionID)
+			if len(encrypt) > 0 {
+				if _, err := storage.ParseRecipients(encrypt); err != nil {
+					return err
+				}
+				params[jobs.ParamEncrypt] = strings.Join(encrypt, ",")
+			}
 			if upsert {
 				params[jobs.ParamUpsert] = "true"
 			}
@@ -183,6 +192,7 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	fl.StringVar(&users, "users", "", "CMF users file: written by the export, read by the other steps (.gz is gzipped)")
 	fl.StringVar(&mappingPath, "mapping", "", "mapping.yaml path (optional)")
 	fl.BoolVar(&upsert, "upsert", false, "allow re-running the import against existing users")
+	fl.StringArrayVar(&encrypt, "encrypt", nil, "encrypt every file the job writes to this recipient, repeatable: age:<recipient>; only recipients are stored with the job, and `job run` reads them back with --identity")
 	fl.StringVar(&connectionID, "connection-id", "", "Auth0 database connection ID")
 	strParam := func(key, flag, usage string) {
 		p[key] = new(string)

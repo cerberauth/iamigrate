@@ -26,6 +26,7 @@ import (
 func newImportCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "import", Short: "Import CMF identities into a target"}
 	addHooksFlag(cmd)
+	addCryptoFlags(cmd)
 	cmd.AddCommand(newImportAuth0Cmd())
 	cmd.AddCommand(newImportKratosCmd())
 	cmd.AddCommand(newImportKeycloakCmd())
@@ -125,7 +126,7 @@ func newImportAuth0Cmd() *cobra.Command {
 			if reportPath == "" {
 				reportPath = storage.Join(dir, "import-report.json")
 			}
-			if err := storage.WriteFile(cmd.Context(), reportPath, b); err != nil {
+			if err := storage.WriteFileAs(cmd.Context(), reportPath, b, storage.RoleReport); err != nil {
 				return err
 			}
 
@@ -214,7 +215,7 @@ func newImportKratosCmd() *cobra.Command {
 			if reportPath == "" {
 				reportPath = storage.Join(storage.Dir(in), "import-report.json")
 			}
-			if err := storage.WriteFile(cmd.Context(), reportPath, b); err != nil {
+			if err := storage.WriteFileAs(cmd.Context(), reportPath, b, storage.RoleReport); err != nil {
 				return err
 			}
 
@@ -296,7 +297,7 @@ func newImportKeycloakCmd() *cobra.Command {
 			if reportPath == "" {
 				reportPath = storage.Join(storage.Dir(in), "import-report.json")
 			}
-			if err := storage.WriteFile(cmd.Context(), reportPath, b); err != nil {
+			if err := storage.WriteFileAs(cmd.Context(), reportPath, b, storage.RoleReport); err != nil {
 				return err
 			}
 
@@ -375,7 +376,7 @@ func newImportFirebaseCmd() *cobra.Command {
 			if reportPath == "" {
 				reportPath = storage.Join(storage.Dir(in), "import-report.json")
 			}
-			if err := storage.WriteFile(cmd.Context(), reportPath, b); err != nil {
+			if err := storage.WriteFileAs(cmd.Context(), reportPath, b, storage.RoleReport); err != nil {
 				return err
 			}
 
@@ -454,7 +455,7 @@ func newImportCognitoCmd() *cobra.Command {
 			if reportPath == "" {
 				reportPath = storage.Join(storage.Dir(in), "import-report.json")
 			}
-			if err := storage.WriteFile(cmd.Context(), reportPath, b); err != nil {
+			if err := storage.WriteFileAs(cmd.Context(), reportPath, b, storage.RoleReport); err != nil {
 				return err
 			}
 

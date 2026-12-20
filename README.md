@@ -58,6 +58,22 @@ Every file path iamigrate takes or produces (`--in`, `--out`, `--mapping`, `--ho
 - `sftp://user@host[:port]/path` checks the server's host key against a `known_hosts` file (`known_hosts=<file>`, `$IAMIGRATE_SFTP_KNOWN_HOSTS`, else `~/.ssh/known_hosts`) and refuses a host it doesn't list: there is no trust on first use. It authenticates with `identity_file=<private key>` (passphrase in `$IAMIGRATE_SFTP_KEY_PASSPHRASE`), else the SSH agent, else `$IAMIGRATE_SFTP_PASSWORD`.
 - A URI never carries a credential: a password in it, or a signed query string, is rejected. Credentials come from the provider's standard credential chain.
 
+## Encrypting files
+
+CMF files hold password hashes and MFA factors, and `set-passwords` and `testdata generate` write cleartext passwords and an answer key. Every command that writes them takes `--encrypt age:<recipient>` (repeatable; an `age1...` or post-quantum `age1pq1...` key, or an SSH public key). It applies to the CMF files, the passwords file, the answer key and the reports. Encryption is streaming, after gzip: compress, then encrypt.
+
+```sh
+age-keygen -o key.txt            # prints the public key: age1...
+iamigrate export --source flatfile --in users.csv --out s3://bucket/exports/ --encrypt age:age1...
+iamigrate validate --target auth0 --in s3://bucket/exports/users.cmf.jsonl.gz --identity key.txt
+```
+
+- Whether a file is encrypted is told by its header, as gzip is: commands that read files take `--identity <file>` (repeatable; `AGE-SECRET-KEY-1...` lines, or an SSH private key) and decrypt on the fly. A file encrypted to several recipients is read by any one of them.
+- Writing `passwords.csv` or the answer key to a remote URI without `--encrypt` is refused unless `--allow-plaintext` is given.
+- `job create --encrypt` records the recipients with the job, never a private key, so every step encrypts its outputs the same way; `job run --identity` supplies the key to read them.
+- `manifest.json` records the SHA-256 of each file as it was before encryption, and is not encrypted itself.
+- To rotate the recipients of an existing file, re-encrypt it with the [age](https://age-encryption.org) CLI, then export or copy it again: `age -d -i old-key.txt users.cmf.jsonl.gz | age -r <new recipient> -o users.cmf.jsonl.gz.new`, and replace the file.
+
 ## Importing users without their passwords
 
 If you don't have the password hashes (yet) but the target needs a credential, give each user a unique random password in a copy of the CMF file:

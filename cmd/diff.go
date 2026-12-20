@@ -20,6 +20,7 @@ import (
 func newDiffCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "diff", Short: "Reconcile a CMF file against a live target"}
 	addHooksFlag(cmd)
+	addIdentityFlag(cmd)
 	addVerifyFlags(cmd)
 	cmd.AddCommand(newDiffAuth0Cmd())
 	cmd.AddCommand(newDiffKratosCmd())

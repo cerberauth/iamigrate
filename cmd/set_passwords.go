@@ -81,6 +81,7 @@ func newSetPasswordsCmd() *cobra.Command {
 	_ = cmd.MarkFlagRequired("in")
 	_ = cmd.MarkFlagRequired("out")
 	_ = cmd.MarkFlagRequired("hash")
+	addCryptoFlags(cmd)
 	return cmd
 }
 
@@ -99,7 +100,7 @@ func runSetPasswords(cmd *cobra.Command, opts setPasswordsOptions) (stats setPas
 
 	// Neither output is visible until the run is complete: a failure leaves
 	// neither behind.
-	outFile, err := storage.Create(ctx, opts.out)
+	outFile, err := storage.CreateAs(ctx, opts.out, storage.RoleUsers)
 	if err != nil {
 		return stats, err
 	}
@@ -115,7 +116,7 @@ func runSetPasswords(cmd *cobra.Command, opts setPasswordsOptions) (stats setPas
 	var passwordsFile storage.Writer
 	if opts.passwordsOut != "" {
 		// Local files are written 0600, since the file holds cleartext secrets.
-		pf, err := storage.Create(ctx, opts.passwordsOut)
+		pf, err := storage.CreateAs(ctx, opts.passwordsOut, storage.RolePasswords)
 		if err != nil {
 			return stats, err
 		}

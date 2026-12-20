@@ -41,6 +41,11 @@ const (
 	ParamConnectionID = "connection_id"
 	// ParamUpsert ("true") allows re-importing users that already exist.
 	ParamUpsert = "upsert"
+	// ParamEncrypt lists, comma-separated, the recipients (--encrypt) every
+	// file a step writes is encrypted to. Only recipients, never a private
+	// key: the identities that read them come from the process running the
+	// step.
+	ParamEncrypt = "encrypt"
 )
 
 // Connectors builds the connectors for a job from its Params (credentials,
@@ -70,10 +75,28 @@ type Connectors struct {
 //     report is recorded.
 func NewSteps(c Connectors) Steps {
 	return Steps{
-		Export:   c.export,
-		Validate: c.validate,
-		Import:   c.importUsers,
-		Verify:   c.verify,
+		Export:   withCrypto(c.export),
+		Validate: withCrypto(c.validate),
+		Import:   withCrypto(c.importUsers),
+		Verify:   withCrypto(c.verify),
+	}
+}
+
+// withCrypto runs step with the job's recipients (ParamEncrypt) added to the
+// encryption configuration of its context, so every step writes its files
+// encrypted the same way.
+func withCrypto(step StepFunc) StepFunc {
+	return func(ctx context.Context, j *Job) error {
+		cr := storage.CryptoFrom(ctx)
+		cr.Job = j.ID
+		if spec := j.Params[ParamEncrypt]; spec != "" {
+			recipients, err := storage.ParseRecipients(strings.Split(spec, ","))
+			if err != nil {
+				return err
+			}
+			cr.Recipients = recipients
+		}
+		return step(storage.WithCrypto(ctx, cr), j)
 	}
 }
 
@@ -143,7 +166,7 @@ func (c Connectors) export(ctx context.Context, j *Job) error {
 
 	// Visible only once complete and approved, so a crash never leaves a
 	// truncated users file that looks like a finished export.
-	out, err := storage.Create(ctx, path)
+	out, err := storage.CreateAs(ctx, path, storage.RoleUsers)
 	if err != nil {
 		return err
 	}

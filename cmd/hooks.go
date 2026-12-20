@@ -67,7 +67,7 @@ func closeHooks() {
 func addHooksFlag(cmd *cobra.Command) {
 	var path string
 	cmd.PersistentFlags().StringVar(&path, "hooks", "", "hooks.yaml path: the hooks this command fires")
-	cmd.PersistentPreRunE = func(c *cobra.Command, args []string) error {
+	chainPreRun(cmd, func(c *cobra.Command, args []string) error {
 		d, err := loadHooks(path)
 		if err != nil || d == nil {
 			return err
@@ -77,7 +77,7 @@ func addHooksFlag(cmd *cobra.Command) {
 		}
 		c.SetContext(hooks.WithDispatcher(c.Context(), d))
 		return nil
-	}
+	})
 }
 
 // offlineTarget returns the target connector name, unconfigured: enough for
@@ -123,13 +123,14 @@ func exportPass(ctx context.Context, m mapping.Mapping) (*exportpass.Pass, error
 }
 
 // rewriteExport rewrites the users file in to out through pass.
-func rewriteExport(ctx context.Context, pass *exportpass.Pass, in string, out io.Writer, newWriter func(io.Writer) *cmf.Writer, manifest *connector.Manifest) error {
+func rewriteExport(ctx context.Context, pass *exportpass.Pass, in string, out io.Writer, newWriter func(io.Writer) *cmf.Writer, manifest *connector.Manifest, observe func(cmf.User)) error {
 	r, closeIn, err := openReader(ctx, in)
 	if err != nil {
 		return err
 	}
 	defer closeIn()
 	w := newWriter(out)
+	w.Observe(observe)
 	if err := pass.Rewrite(ctx, r, w, manifest); err != nil {
 		return err
 	}

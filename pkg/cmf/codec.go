@@ -12,9 +12,15 @@ import (
 // Writer streams CMF user records out as JSONL, gzip-compressed unless
 // created with NewPlainWriter.
 type Writer struct {
-	gz  *gzip.Writer // nil when writing uncompressed
-	enc *json.Encoder
+	gz      *gzip.Writer // nil when writing uncompressed
+	enc     *json.Encoder
+	observe func(User)
 }
+
+// Observe calls fn with every user written from now on, after it is
+// written, so a caller can summarize an output it can't read back (an
+// encrypted one).
+func (w *Writer) Observe(fn func(User)) { w.observe = fn }
 
 // NewWriter wraps w as a streaming CMF writer that gzip-compresses its
 // output. Callers must call Close to flush the gzip stream.
@@ -39,6 +45,9 @@ func (w *Writer) WriteUser(u User) error {
 	}
 	if err := w.enc.Encode(u); err != nil {
 		return fmt.Errorf("cmf: writing user %q: %w", u.SourceID, err)
+	}
+	if w.observe != nil {
+		w.observe(u)
 	}
 	return nil
 }
