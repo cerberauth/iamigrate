@@ -34,6 +34,10 @@ type Job struct {
 	Report   *connector.ImportReport `json:"report,omitempty"`
 	Diff     *connector.DiffReport   `json:"diff,omitempty"`
 
+	// Published is where the job's reports went when it finished, set by
+	// the publish step, for a job created with ParamPublish.
+	Published *Publication `json:"published,omitempty"`
+
 	// Hooks records the hook calls that vetoed a step, failed, or failed
 	// and were ignored.
 	Hooks []hooks.Result `json:"hooks,omitempty"`

@@ -301,6 +301,20 @@ iamigrate job status "$id"
 
 See the [`job` reference](https://www.cerberauth.com/docs/iamigrate/reference/cli/job/).
 
+### Publishing a job's reports
+
+`job create --publish <uri-prefix>` uploads the job's reports when it finishes or fails, to `<prefix>/<job-id>/`, through the [storage layer](#files-and-uris): a path, or an `s3://`, `gs://`, `azblob://` or `sftp://` URI.
+
+```sh
+id=$(iamigrate job create --source flatfile --in users.csv --target kratos --users ./work/users.cmf.jsonl.gz \
+  --publish s3://audit-bucket/migrations --encrypt age:age1...)
+```
+
+- It uploads `job.json` (the outcome and counts), `manifest.json` (the export), `validation.json` (problems and warnings, when there are any), `report.json` (the import) and `diff.json` (the verification), as far as the job got, then `index.json` listing each file with its SHA-256. The index only names the files, and stays readable; the reports are encrypted to the `--encrypt` recipients when there are any.
+- `passwords.csv` and `answer-key.json`, when they sit next to the job's `--users` file, are published only encrypted: without a recipient they are left out, and the index says so.
+- Each file is visible only once complete, and running a finished job again (`job run <id>`) uploads them again to the same names, overwriting what was there. A failed upload is recorded, and doesn't change how the job ended.
+- Where they went is in `job status` and `job status --json` (`published`), in the report of the API, and in the data of the `job.done` and `job.failed` events (`published.location`, `published.files`).
+
 ## Hooks
 
 Hooks let your own code react to a migration and make its per-user decisions,

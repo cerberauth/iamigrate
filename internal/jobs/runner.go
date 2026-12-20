@@ -163,6 +163,13 @@ func (r *Runner) run(ctx context.Context, id string) (*Job, error) {
 		return j, err
 	}
 	if j.State.Terminal() {
+		// Running a finished job again uploads its reports again, under the
+		// same names.
+		if published(j) != "" {
+			r.publish(ctx, j)
+			j.UpdatedAt = r.now()
+			return j, r.Store.Save(j)
+		}
 		return j, nil
 	}
 	// stop ends the run on err, from a step or a hook: an interruption
@@ -259,6 +266,8 @@ func (r *Runner) finish(ctx context.Context, d *hooks.Dispatcher, j *Job) error 
 	if j.State == Failed {
 		hook = hooks.JobFailed
 	}
+	// The reports go up first, so the event says where they are.
+	r.publish(ctx, j)
 	n := len(j.Hooks)
 	// The job is over whatever the hook answers: its failure is recorded,
 	// not acted on.
@@ -267,7 +276,7 @@ func (r *Runner) finish(ctx context.Context, d *hooks.Dispatcher, j *Job) error 
 		data["summary"] = sum
 	}
 	_, _ = d.InState(string(j.State)).Event(ctx, hook, data)
-	if len(j.Hooks) == n {
+	if len(j.Hooks) == n && j.Published == nil {
 		return nil
 	}
 	j.UpdatedAt = r.now()
@@ -308,7 +317,7 @@ func summary(j *Job) map[string]any {
 // jobData is what job and state events tell of j: where it is, not the
 // results of its steps, which their own events carry.
 func jobData(j *Job) map[string]any {
-	return map[string]any{
+	data := map[string]any{
 		"id":         j.ID,
 		"state":      j.State,
 		"failed_in":  j.FailedIn,
@@ -317,6 +326,10 @@ func jobData(j *Job) map[string]any {
 		"created_at": j.CreatedAt,
 		"updated_at": j.UpdatedAt,
 	}
+	if p := j.Published; p != nil {
+		data["published"] = Publication{Location: p.Location, Files: p.Files, Error: p.Error}
+	}
+	return data
 }
 
 // Retry puts a failed job back in a state, ready for Run to try its step

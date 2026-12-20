@@ -108,6 +108,11 @@ func openJobRunner(location string) (*jobs.Runner, error) {
 // without running a step, so a mistake surfaces now instead of after a long
 // export.
 func checkJobParams(params map[string]string) error {
+	if p := params[jobs.ParamPublish]; p != "" {
+		if err := storage.Validate(p); err != nil {
+			return fmt.Errorf("publish: %w", err)
+		}
+	}
 	probe := &jobs.Job{Params: params}
 	if params[jobs.ParamSource] != "" {
 		if _, _, err := jobSource(probe); err != nil {
@@ -122,6 +127,7 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	var (
 		source, target, users, mappingPath, connectionID string
 		encrypt                                          []string
+		publish                                          string
 		upsert                                           bool
 		p                                                = map[string]*string{}
 	)
@@ -146,6 +152,7 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 			set(jobs.ParamSource, source)
 			set(jobs.ParamMapping, mappingPath)
 			set(jobs.ParamConnectionID, connectionID)
+			set(jobs.ParamPublish, publish)
 			if len(encrypt) > 0 {
 				if _, err := storage.ParseRecipients(encrypt); err != nil {
 					return err
@@ -194,6 +201,7 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	fl.BoolVar(&upsert, "upsert", false, "allow re-running the import against existing users")
 	fl.StringArrayVar(&encrypt, "encrypt", nil, "encrypt every file the job writes to this recipient, repeatable: age:<recipient>; only recipients are stored with the job, and `job run` reads them back with --identity")
 	fl.StringVar(&connectionID, "connection-id", "", "Auth0 database connection ID")
+	fl.StringVar(&publish, "publish", "", "when the job finishes or fails, upload its reports and manifest under <prefix>/<job-id>/, a path or storage URI (s3://, gs://, azblob://, sftp://), encrypted to the --encrypt recipients; with an index.json listing them")
 	strParam := func(key, flag, usage string) {
 		p[key] = new(string)
 		fl.StringVar(p[key], flag, "", usage)
@@ -454,6 +462,16 @@ func printJob(w io.Writer, j *jobs.Job) {
 	}
 	if j.Manifest != nil {
 		fmt.Fprintf(w, "  exported: %d users (%d skipped)\n", j.Manifest.RecordCount, len(j.Manifest.SkippedRecords))
+	}
+	if p := j.Published; p != nil {
+		if p.Error != "" {
+			fmt.Fprintf(w, "  published: failed to %s: %s\n", storage.Redact(p.Location), p.Error)
+		} else {
+			fmt.Fprintf(w, "  published: %s (%d files)\n", storage.Redact(p.Location), len(p.Files))
+		}
+		for _, s := range p.Skipped {
+			fmt.Fprintf(w, "   not published: %s\n", s)
+		}
 	}
 	if len(j.Problems) > 0 {
 		fmt.Fprintf(w, "  validate: %d problem(s)\n", len(j.Problems))
