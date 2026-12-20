@@ -7,14 +7,21 @@
 # contract -- batching, pagination, lookup, round trips -- and not that a hash
 # translates correctly. The login test needs a real project; see the live test.
 #
+# FIREBASE_TOOLS_VERSION picks the firebase-tools release that ships the
+# emulator (default: the latest, which is what CI tests: Firebase is hosted, so
+# older emulators aren't covered).
+#
 # Usage:
-#   docker compose -f .docker/firebase/docker-compose.yml up --build --wait
+#   [FIREBASE_TOOLS_VERSION=<version>] docker compose -f .docker/firebase/docker-compose.yml up --build --wait
 #   FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
 #     go test ./pkg/connector/firebase/... -run TestLiveFirebase
 #   docker compose -f .docker/firebase/docker-compose.yml down
 services:
   firebase:
-    build: .
+    build:
+      context: .
+      args:
+        FIREBASE_TOOLS_VERSION: ${FIREBASE_TOOLS_VERSION:-16.0.1} # renovate: datasource=npm depName=firebase-tools
     container_name: iamigrate-firebase
     ports:
       - "127.0.0.1:9099:9099"
