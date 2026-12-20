@@ -213,6 +213,25 @@ jobs:
           IAMIGRATE_TEST_SFTP_ADDR: 127.0.0.1:2222
           IAMIGRATE_TEST_SFTP_IDENTITY: ${{ runner.temp }}/sftp-key
 
+  awskms:
+    name: Encryption awskms:// (moto)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start moto
+        run: docker compose -f .docker/moto/docker-compose.yml up --wait
+      - name: Test
+        run: go test ./pkg/storage/awskms/... -run TestMoto -count=1 -v
+        env:
+          AWS_ENDPOINT_URL_KMS: http://127.0.0.1:15000
+          AWS_REGION: eu-west-1
+          AWS_ACCESS_KEY_ID: test
+          AWS_SECRET_ACCESS_KEY: test
+
   # Auth0 is a hosted service with a single, always-current Management API
   # (v2): there is no version to pin, and no emulator. This runs the real login
   # test against a dedicated dev tenant, only where its secrets exist (never

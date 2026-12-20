@@ -1,5 +1,7 @@
 # Spins up a disposable moto server, an open-source AWS emulator, for the
-# gated test in pkg/connector/cognito/live_test.go. Cognito has no versions of
+# gated tests in pkg/connector/cognito/live_test.go and, for KMS envelope keys,
+# pkg/storage/awskms (TestMoto, with
+# AWS_ENDPOINT_URL_KMS=http://127.0.0.1:15000). Cognito has no versions of
 # its own (AWS changes the service in place), so this proves the connector's
 # wire contract (AdminCreateUser, AdminSetUserPassword, AdminGetUser,
 # ListUsers, ...) against a second implementation and not against the real
