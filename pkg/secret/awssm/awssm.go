@@ -19,7 +19,6 @@ package awssm
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -191,7 +190,7 @@ func resolveSecret(ctx context.Context, ref string) (string, error) {
 	if out.SecretString == nil {
 		value = string(out.SecretBinary)
 	}
-	return selectKey(value, r.key, r.name)
+	return secret.SelectKey(value, r.key, r.name)
 }
 
 func resolveParameter(ctx context.Context, ref string) (string, error) {
@@ -213,29 +212,5 @@ func resolveParameter(ctx context.Context, ref string) (string, error) {
 	if out.Parameter == nil {
 		return "", fmt.Errorf("reading %s: no parameter returned", r.name)
 	}
-	return selectKey(aws.ToString(out.Parameter.Value), r.key, r.name)
-}
-
-// selectKey returns value, or, with a key, that key of the JSON object value.
-func selectKey(value, key, name string) (string, error) {
-	if key == "" {
-		return value, nil
-	}
-	var fields map[string]any
-	if err := json.Unmarshal([]byte(value), &fields); err != nil {
-		return "", fmt.Errorf("%s is not a JSON object, so #%s selects nothing", name, key)
-	}
-	v, ok := fields[key]
-	if !ok {
-		return "", fmt.Errorf("%s has no key %q", name, key)
-	}
-	switch t := v.(type) {
-	case string:
-		return t, nil
-	case nil:
-		return "", fmt.Errorf("key %q of %s is null", key, name)
-	default:
-		b, _ := json.Marshal(t)
-		return string(b), nil
-	}
+	return secret.SelectKey(aws.ToString(out.Parameter.Value), r.key, r.name)
 }

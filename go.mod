@@ -6,6 +6,7 @@ require (
 	cel.dev/cel-go v0.33.4
 	cloud.google.com/go/kms v1.38.0
 	cloud.google.com/go/pubsub/v2 v2.9.0
+	cloud.google.com/go/secretmanager v1.26.0
 	cloud.google.com/go/storage v1.69.0
 	filippo.io/age v1.4.0
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.0
