@@ -1,9 +1,11 @@
-# Spins up a disposable Azurite for the Azure Blob Storage job store's
-# contract tests in internal/jobs/azblobstore.
+# Spins up a disposable Azurite for the contract tests of the Azure Blob
+# Storage job store (internal/jobs/azblobstore) and of the azblob:// storage
+# scheme (pkg/storage/azblob).
 #
 # Usage:
 #   docker compose -f .docker/azurite/docker-compose.yml up --wait
 #   AZURE_STORAGE_CONNECTION_STRING=UseDevelopmentStorage=true go test ./internal/jobs/azblobstore/ -run TestAzuriteContract
+#   AZURE_STORAGE_CONNECTION_STRING=UseDevelopmentStorage=true go test ./pkg/storage/azblob/ -run TestAzurite
 #   docker compose -f .docker/azurite/docker-compose.yml down -v
 services:
   azurite:

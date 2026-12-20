@@ -45,6 +45,7 @@ Every file path iamigrate takes or produces (`--in`, `--out`, `--mapping`, `--ho
 | `https://` | read-only |
 | `s3://bucket/key` | Amazon S3 and S3-compatible stores (MinIO, R2, Ceph, ...) |
 | `gs://bucket/key` | Google Cloud Storage |
+| `azblob://container/key` | Azure Blob Storage |
 
 - A write becomes visible only once complete, so a failed run never leaves a truncated file.
 - A sibling file is found next to the one given: `--in s3://bucket/exports/users.cmf.jsonl.gz` reads `s3://bucket/exports/organizations.cmf.jsonl` too.
@@ -52,6 +53,7 @@ Every file path iamigrate takes or produces (`--in`, `--out`, `--mapping`, `--ho
 - `export` records the SHA-256 of each file it writes in `manifest.json`; `validate` and `import` refuse a file that no longer matches it.
 - `s3://` takes its credentials from the AWS SDK's default chain (environment, shared config, IRSA, instance profile). Options go in the query string: `region`, `endpoint` and `use_path_style=true` for an S3-compatible store, and `ssetype` (`AES256`, `aws:kms`) with `kmskeyid` for server-side encryption. Large files are uploaded in parts.
 - `gs://` takes Application Default Credentials (environment, Workload Identity, metadata server). `kms_key=projects/P/locations/L/keyRings/R/cryptoKeys/K` in the query string encrypts written objects with a customer-managed key. Large files are uploaded in resumable chunks.
+- `azblob://` takes its credentials from `DefaultAzureCredential` (environment, workload identity, managed identity, Azure CLI); `storage_account=` in the query string names the account. `encryption_scope=` encrypts written blobs with that scope, and `$AZURE_STORAGE_CPK` (the base64 of a 256-bit key) with a customer-provided key. Large files are uploaded as staged blocks.
 - A URI never carries a credential: a password in it, or a signed query string, is rejected. Credentials come from the provider's standard credential chain.
 
 ## Importing users without their passwords

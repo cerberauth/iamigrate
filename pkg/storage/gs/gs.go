@@ -16,6 +16,8 @@ package gs
 
 import (
 	"errors"
+	"fmt"
+	"net/url"
 	"regexp"
 
 	"cloud.google.com/go/storage"
@@ -31,8 +33,20 @@ const kmsKeyParam = "kms_key"
 
 var kmsKeyName = regexp.MustCompile(`^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+(/cryptoKeyVersions/[^/]+)?$`)
 
-func init() {
-	blobstore.Register(Scheme, blobstore.WriterParam{Name: kmsKeyParam, Before: kmsKey})
+func init() { blobstore.Register(Scheme, customize) }
+
+// customize reads the CMEK of written objects from the URI.
+func customize(q url.Values) (blobstore.Hooks, error) {
+	v := q.Get(kmsKeyParam)
+	if v == "" {
+		return blobstore.Hooks{}, nil
+	}
+	q.Del(kmsKeyParam)
+	before, err := kmsKey(v)
+	if err != nil {
+		return blobstore.Hooks{}, fmt.Errorf("%q: %w", kmsKeyParam, err)
+	}
+	return blobstore.Hooks{BeforeWrite: before}, nil
 }
 
 // kmsKey sets the CMEK of the objects written.
