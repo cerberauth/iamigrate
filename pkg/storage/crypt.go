@@ -168,6 +168,22 @@ type ageRecipient struct {
 func (a ageRecipient) String() string                  { return a.spec }
 func (a ageRecipient) For(File) (age.Recipient, error) { return a.r, nil }
 
+var (
+	identityMu        sync.RWMutex
+	identityFactories []func(ctx context.Context) age.Identity
+)
+
+// RegisterIdentityFactory adds an identity that every decryption tries, along
+// with the --identity keys: one of a key manager, whose keys are named by the
+// file's own header, so it needs no flag. It is told the file's stanzas, and
+// must report age.ErrIncorrectIdentity for the ones it doesn't know, without
+// reaching any service.
+func RegisterIdentityFactory(f func(ctx context.Context) age.Identity) {
+	identityMu.Lock()
+	defer identityMu.Unlock()
+	identityFactories = append(identityFactories, f)
+}
+
 // LoadIdentities reads the age identity files at paths (AGE-SECRET-KEY-1...
 // lines, or an SSH private key).
 func LoadIdentities(paths []string) ([]age.Identity, error) {
@@ -277,7 +293,12 @@ func decrypting(ctx context.Context, uri string, rc io.ReadCloser) (io.ReadClose
 	if !binary && !armored {
 		return readCloser{br, rc}, nil
 	}
-	ids := CryptoFrom(ctx).Identities
+	ids := append([]age.Identity(nil), CryptoFrom(ctx).Identities...)
+	identityMu.RLock()
+	for _, f := range identityFactories {
+		ids = append(ids, f(ctx))
+	}
+	identityMu.RUnlock()
 	if len(ids) == 0 {
 		rc.Close()
 		return nil, fmt.Errorf("storage: %s is encrypted: pass --identity <file> with a key it was encrypted to", Redact(uri))
@@ -291,7 +312,7 @@ func decrypting(ctx context.Context, uri string, rc io.ReadCloser) (io.ReadClose
 		rc.Close()
 		var noMatch *age.NoIdentityMatchError
 		if errors.As(err, &noMatch) {
-			return nil, fmt.Errorf("storage: none of the --identity keys decrypts %s", Redact(uri))
+			return nil, fmt.Errorf("storage: %s is encrypted, and none of the --identity keys (or key manager) decrypts it: pass --identity <file> with a key it was encrypted to", Redact(uri))
 		}
 		return nil, fmt.Errorf("storage: decrypting %s: %w", Redact(uri), err)
 	}

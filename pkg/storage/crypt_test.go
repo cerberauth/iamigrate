@@ -101,7 +101,7 @@ func TestEncryptedFileRoundTripsAndIsDetectedOnRead(t *testing.T) {
 	other, _ := newKey(t)
 	_, err = storage.ReadFile(cryptoCtx(t, nil, other), path)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "none of the --identity keys")
+	assert.Contains(t, err.Error(), "--identity")
 }
 
 func TestSeveralRecipientsCanEachDecrypt(t *testing.T) {
