@@ -41,6 +41,13 @@ func (c Context) Map() map[string]string {
 	return m
 }
 
+// Bytes returns c as the additional authenticated data of key managers that
+// take bytes rather than a map: a fixed encoding, so that the same context
+// always gives the same bytes.
+func (c Context) Bytes() []byte {
+	return []byte("iamigrate:role=" + c.Role + ";iamigrate:job=" + c.Job)
+}
+
 // Wrapper wraps and unwraps data keys through one key manager.
 type Wrapper interface {
 	// Wrap encrypts key under the manager's key, bound to c. It returns the
