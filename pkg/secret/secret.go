@@ -13,6 +13,7 @@ package secret
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -329,4 +330,30 @@ func init() {
 		}
 		return v, nil
 	})
+}
+
+// SelectKey returns value, or, when key is set, that key of the JSON object
+// value is: how a secret holding several credentials (#key in a reference)
+// gives one. name identifies the secret in errors.
+func SelectKey(value, key, name string) (string, error) {
+	if key == "" {
+		return value, nil
+	}
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(value), &fields); err != nil {
+		return "", fmt.Errorf("%s is not a JSON object, so #%s selects nothing", name, key)
+	}
+	v, ok := fields[key]
+	if !ok {
+		return "", fmt.Errorf("%s has no key %q", name, key)
+	}
+	switch t := v.(type) {
+	case string:
+		return t, nil
+	case nil:
+		return "", fmt.Errorf("key %q of %s is null", key, name)
+	default:
+		b, _ := json.Marshal(t)
+		return string(b), nil
+	}
 }
