@@ -144,6 +144,24 @@ jobs:
         env:
           COGNITO_ENDPOINT: http://127.0.0.1:15000
 
+  s3:
+    name: Storage s3:// (MinIO)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start MinIO
+        run: docker compose -f .docker/minio/docker-compose.yml up --wait
+      - name: Test
+        run: go test ./pkg/storage/s3/... -run TestMinIO -count=1 -v
+        env:
+          IAMIGRATE_TEST_S3_ENDPOINT: http://127.0.0.1:9000
+          AWS_ACCESS_KEY_ID: iamigrate
+          AWS_SECRET_ACCESS_KEY: iamigrate-secret
+
   # Auth0 is a hosted service with a single, always-current Management API
   # (v2): there is no version to pin, and no emulator. This runs the real login
   # test against a dedicated dev tenant, only where its secrets exist (never

@@ -116,9 +116,13 @@ func newTestdataGenerateCmd() *cobra.Command {
 				}
 			}
 
-			fmt.Fprintf(cmd.OutOrStdout(), "generated %d users -> %s\n", manifest.RecordCount, usersPath)
+			fmt.Fprintf(cmd.OutOrStdout(), "generated %d users -> %s\n", manifest.RecordCount, storage.Redact(usersPath))
 			if answerKeyPath != "" {
-				fmt.Fprintf(cmd.OutOrStdout(), "answer key -> %s (gitignored)\n", answerKeyPath)
+				note := ""
+				if storage.IsLocal(outDir) {
+					note = " (gitignored)"
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "answer key -> %s%s\n", storage.Redact(answerKeyPath), note)
 			}
 			return nil
 		},

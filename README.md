@@ -43,11 +43,13 @@ Every file path iamigrate takes or produces (`--in`, `--out`, `--mapping`, `--ho
 | --- | --- |
 | path, `file://` | read and write; a write goes to a temporary file renamed once complete |
 | `https://` | read-only |
+| `s3://bucket/key` | Amazon S3 and S3-compatible stores (MinIO, R2, Ceph, ...) |
 
 - A write becomes visible only once complete, so a failed run never leaves a truncated file.
 - A sibling file is found next to the one given: `--in s3://bucket/exports/users.cmf.jsonl.gz` reads `s3://bucket/exports/organizations.cmf.jsonl` too.
 - A wildcard in the last path element (`--in 'users-*.cmf.jsonl.gz'`, or a flat-file `--in 'users-*.csv.gz'`) reads every match, in lexical order, as one file.
 - `export` records the SHA-256 of each file it writes in `manifest.json`; `validate` and `import` refuse a file that no longer matches it.
+- `s3://` takes its credentials from the AWS SDK's default chain (environment, shared config, IRSA, instance profile). Options go in the query string: `region`, `endpoint` and `use_path_style=true` for an S3-compatible store, and `ssetype` (`AES256`, `aws:kms`) with `kmskeyid` for server-side encryption. Large files are uploaded in parts.
 - A URI never carries a credential: a password in it, or a signed query string, is rejected. Credentials come from the provider's standard credential chain.
 
 ## Importing users without their passwords
