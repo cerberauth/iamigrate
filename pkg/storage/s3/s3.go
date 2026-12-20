@@ -26,4 +26,4 @@ import (
 // Scheme is the URI scheme this package registers.
 const Scheme = "s3"
 
-func init() { blobstore.Register(Scheme) }
+func init() { blobstore.Register(Scheme, nil) }
