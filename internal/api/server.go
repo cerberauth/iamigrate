@@ -67,6 +67,9 @@ type Report struct {
 	// Undelivered counts the durable hook calls still waiting for their
 	// handler, per hook (see POST /jobs/{id}/deliver).
 	Undelivered map[string]int `json:"undelivered,omitempty"`
+	// Published is where the job's reports were uploaded, for a job created
+	// with a publish prefix.
+	Published *jobs.Publication `json:"published,omitempty"`
 }
 
 // DeliverResponse is the body of POST /jobs/{id}/deliver.
@@ -361,7 +364,7 @@ func NewReport(j *jobs.Job) Report {
 	return Report{
 		ID: j.ID, State: j.State, Error: j.Error, FailedIn: j.FailedIn,
 		Manifest: j.Manifest, Problems: j.Problems, Warnings: j.Warnings, Import: j.Report, Verify: j.Diff,
-		Hooks: j.Hooks, Undelivered: j.Undelivered(),
+		Hooks: j.Hooks, Undelivered: j.Undelivered(), Published: j.Published,
 	}
 }
 

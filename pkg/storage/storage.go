@@ -172,6 +172,13 @@ func Redact(s string) string {
 	return s
 }
 
+// Validate checks that uri can be resolved: it is a local path or a URI of a
+// registered scheme, holding no credential. It reaches nothing.
+func Validate(uri string) error {
+	_, _, err := resolve(uri)
+	return err
+}
+
 // Open streams the file at uri: a local path or a URI of a registered scheme.
 // A file encrypted with age is decrypted on the fly, told by its header, with
 // the identities of ctx's Crypto.

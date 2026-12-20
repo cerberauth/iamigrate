@@ -87,17 +87,27 @@ func NewSteps(c Connectors) Steps {
 // encrypted the same way.
 func withCrypto(step StepFunc) StepFunc {
 	return func(ctx context.Context, j *Job) error {
-		cr := storage.CryptoFrom(ctx)
-		cr.Job = j.ID
-		if spec := j.Params[ParamEncrypt]; spec != "" {
-			recipients, err := storage.ParseRecipients(strings.Split(spec, ","))
-			if err != nil {
-				return err
-			}
-			cr.Recipients = recipients
+		ctx, err := jobCrypto(ctx, j)
+		if err != nil {
+			return err
 		}
-		return step(storage.WithCrypto(ctx, cr), j)
+		return step(ctx, j)
 	}
+}
+
+// jobCrypto returns ctx with j's recipients (ParamEncrypt) and ID in its
+// encryption configuration.
+func jobCrypto(ctx context.Context, j *Job) (context.Context, error) {
+	cr := storage.CryptoFrom(ctx)
+	cr.Job = j.ID
+	if spec := j.Params[ParamEncrypt]; spec != "" {
+		recipients, err := storage.ParseRecipients(strings.Split(spec, ","))
+		if err != nil {
+			return ctx, err
+		}
+		cr.Recipients = recipients
+	}
+	return storage.WithCrypto(ctx, cr), nil
 }
 
 func usersPath(j *Job) (string, error) {

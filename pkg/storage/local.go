@@ -46,6 +46,11 @@ func (local) Create(_ context.Context, u *url.URL) (Writer, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Like an object store, a file can be written under a directory that
+	// doesn't exist yet.
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return nil, err
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".*.part")
 	if err != nil {
 		return nil, err
