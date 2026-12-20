@@ -103,7 +103,7 @@ and the three follow-up lists (these users need an email campaign or forced rese
   user missing, even with the target **down** (`connection refused` for
   every record, full pass, exit 0). Only `report`/`diff` output tells you.
   Health-check first.
-- **Kratos v1.3.1 rejects every imported MFA credential** that iamigrate
+- **Kratos v1.3.1, v25.4.0 and v26.2.0 (every version tested) reject every imported MFA credential** that iamigrate
   advertises: `json: unknown field "totp"` and `json: unknown field
   "lookup_secret"` (400), while `validate --target kratos` reports 0
   problems. Always `--drop-mfa totp,recovery_codes` for Kratos, or the whole

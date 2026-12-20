@@ -1,1 +1,16 @@
-{"extends":["github>cerberauth/renovate-config"]}
+{
+  "extends": ["github>cerberauth/renovate-config"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track the latest provider version that .docker and the integration workflow pin. Older versions in the test matrix carry no annotation on purpose: they exist to test older releases that users still run, so Renovate must not raise them to the latest.",
+      "managerFilePatterns": [
+        "/^\\.docker/.+/(docker-compose\\.yml|Dockerfile)$/",
+        "/^\\.github/workflows/integration\\.yml$/"
+      ],
+      "matchStrings": [
+        "(?:\\$\\{[A-Z_]+:-|ARG [A-Z_]+=|version: )(?<currentValue>[^}\\s]+)\\}? # renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)"
+      ]
+    }
+  ]
+}

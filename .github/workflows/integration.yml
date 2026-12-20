@@ -1,0 +1,179 @@
+name: Integration
+
+# Runs the gated live tests (pkg/connector/*/live_test.go) against disposable
+# instances of every vendor version we support.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".docker/**"
+      - ".github/workflows/integration.yml"
+      - "go.mod"
+      - "pkg/**"
+  schedule:
+    # Weekly, so a vendor's new release or a breaking change on a hosted API
+    # shows up without a code change.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  kratos:
+    name: Kratos ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Latest open-source release, the CalVer release before it, and the
+        # last SemVer release.
+        #
+        # Only the first entry has a "renovate:" comment, so Renovate bumps it
+        # to each new release. The others stay as they are: they exist to test
+        # older releases that users still run. If Renovate raised them, they
+        # would all end up on the latest version and the matrix would test the
+        # same thing three times.
+        include:
+          - version: v26.2.0 # renovate: datasource=docker depName=oryd/kratos
+          - version: v25.4.0
+          - version: v1.3.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start Kratos
+        run: docker compose -f .docker/kratos/docker-compose.yml up --wait
+        env:
+          KRATOS_VERSION: ${{ matrix.version }}
+      - name: Test
+        run: go test ./pkg/connector/kratos/... -run TestLiveKratos -count=1 -v
+        env:
+          KRATOS_ADMIN_URL: http://127.0.0.1:4434
+          KRATOS_PUBLIC_URL: http://127.0.0.1:4433
+      - name: Kratos logs
+        if: failure()
+        run: docker compose -f .docker/kratos/docker-compose.yml logs
+        env:
+          KRATOS_VERSION: ${{ matrix.version }}
+
+  keycloak:
+    name: Keycloak ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The community project supports only its newest minor; the Red Hat
+        # build covers the even-numbered minors before it.
+        #
+        # Only the first entry has a "renovate:" comment, so Renovate bumps it
+        # to each new release. The others stay as they are: they exist to test
+        # older minors that users still run (and that Red Hat still supports).
+        # If Renovate raised them, they would all end up on the latest version
+        # and the matrix would test the same thing three times. Drop an older
+        # entry by hand once its vendor stops supporting it.
+        include:
+          - version: 26.8.3 # renovate: datasource=docker depName=quay.io/keycloak/keycloak
+          - version: 26.6.4
+          - version: 26.4.7
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start Keycloak
+        run: docker compose -f .docker/keycloak/docker-compose.yml up --wait
+        env:
+          KEYCLOAK_VERSION: ${{ matrix.version }}
+      - name: Test
+        run: go test ./pkg/connector/keycloak/... -run TestLiveKeycloak -count=1 -v
+        env:
+          KEYCLOAK_URL: http://127.0.0.1:8080
+          KEYCLOAK_CONTAINER: iamigrate-keycloak
+      - name: Keycloak logs
+        if: failure()
+        run: docker compose -f .docker/keycloak/docker-compose.yml logs keycloak
+        env:
+          KEYCLOAK_VERSION: ${{ matrix.version }}
+
+  firebase:
+    # Firebase is hosted, so only the latest emulator is tested: the version
+    # is the default in .docker/firebase, which Renovate keeps up to date.
+    name: Firebase emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start the Auth emulator
+        run: docker compose -f .docker/firebase/docker-compose.yml up --build --wait
+      - name: Test
+        run: go test ./pkg/connector/firebase/... -run TestLiveFirebase -count=1 -v
+        env:
+          FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+      - name: Emulator logs
+        if: failure()
+        run: docker compose -f .docker/firebase/docker-compose.yml logs
+
+  cognito:
+    name: Cognito (moto)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start moto
+        run: docker compose -f .docker/moto/docker-compose.yml up --wait
+      - name: Test
+        run: go test ./pkg/connector/cognito/... -run TestLiveCognito -count=1 -v
+        env:
+          COGNITO_ENDPOINT: http://127.0.0.1:15000
+
+  # Auth0 is a hosted service with a single, always-current Management API
+  # (v2): there is no version to pin, and no emulator. This runs the real login
+  # test against a dedicated dev tenant, only where its secrets exist (never
+  # on a pull request from a fork, nor when the secrets aren't configured).
+  auth0:
+    name: Auth0 (dev tenant)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AUTH0_DOMAIN: ${{ secrets.AUTH0_DOMAIN }}
+      AUTH0_TOKEN: ${{ secrets.AUTH0_TOKEN }}
+      AUTH0_CONNECTION_ID: ${{ secrets.AUTH0_CONNECTION_ID }}
+      AUTH0_ROPG_CLIENT_ID: ${{ secrets.AUTH0_ROPG_CLIENT_ID }}
+      AUTH0_ROPG_CLIENT_SECRET: ${{ secrets.AUTH0_ROPG_CLIENT_SECRET }}
+    steps:
+      - name: Check the tenant secrets
+        id: secrets
+        run: |
+          if [ -n "$AUTH0_DOMAIN" ] && [ -n "$AUTH0_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::AUTH0_* secrets are not configured; skipping the live Auth0 test"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.secrets.outputs.present == 'true'
+      - uses: actions/setup-go@v7
+        if: steps.secrets.outputs.present == 'true'
+        with:
+          go-version-file: go.mod
+      - name: Test
+        if: steps.secrets.outputs.present == 'true'
+        run: go test ./pkg/connector/auth0/... -run TestLiveAuth0 -count=1 -v

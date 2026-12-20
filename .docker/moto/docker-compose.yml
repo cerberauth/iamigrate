@@ -1,0 +1,21 @@
+# Spins up a disposable moto server, an open-source AWS emulator, for the
+# gated test in pkg/connector/cognito/live_test.go. Cognito has no versions of
+# its own (AWS changes the service in place), so this proves the connector's
+# wire contract (AdminCreateUser, AdminSetUserPassword, AdminGetUser,
+# ListUsers, ...) against a second implementation and not against the real
+# service. MOTO_VERSION picks the image tag (default: the latest release).
+#
+# Usage:
+#   docker compose -f .docker/moto/docker-compose.yml up --wait
+#   COGNITO_ENDPOINT=http://127.0.0.1:15000 go test ./pkg/connector/cognito/... -run TestLiveCognito
+#   docker compose -f .docker/moto/docker-compose.yml down -v
+services:
+  moto:
+    image: motoserver/moto:${MOTO_VERSION:-5.2.7} # renovate: datasource=docker depName=motoserver/moto
+    ports:
+      - "127.0.0.1:15000:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/moto-api/')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

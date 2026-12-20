@@ -6,8 +6,11 @@
 # `kc.sh export` can run next to the live server: the export round-trip
 # test drives it via `docker exec` when KEYCLOAK_CONTAINER is set.
 #
+# KEYCLOAK_VERSION picks the image tag (default: the latest release). CI runs
+# the live tests against every tag in .github/workflows/integration.yml.
+#
 # Usage:
-#   docker compose -f .docker/keycloak/docker-compose.yml up --wait
+#   [KEYCLOAK_VERSION=26.6.4] docker compose -f .docker/keycloak/docker-compose.yml up --wait
 #   KEYCLOAK_URL=http://127.0.0.1:8080 KEYCLOAK_CONTAINER=iamigrate-keycloak \
 #     go test ./pkg/connector/keycloak/... -run TestLiveKeycloak
 #   docker compose -f .docker/keycloak/docker-compose.yml down -v
@@ -25,7 +28,7 @@ services:
       retries: 30
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.7.4
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.8.3} # renovate: datasource=docker depName=quay.io/keycloak/keycloak
     container_name: iamigrate-keycloak
     depends_on:
       postgres:
