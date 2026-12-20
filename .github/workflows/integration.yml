@@ -232,6 +232,22 @@ jobs:
           AWS_ACCESS_KEY_ID: test
           AWS_SECRET_ACCESS_KEY: test
 
+  azurekeyvault:
+    name: Encryption azurekeyvault:// (Lowkey Vault)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start Lowkey Vault
+        run: docker compose -f .docker/lowkey-vault/docker-compose.yml up --wait
+      - name: Test
+        run: go test ./pkg/storage/azurekeyvault/... -run TestLowkeyVault -count=1 -v
+        env:
+          LOWKEY_VAULT_URL: https://localhost:8443
+
   # Auth0 is a hosted service with a single, always-current Management API
   # (v2): there is no version to pin, and no emulator. This runs the real login
   # test against a dedicated dev tenant, only where its secrets exist (never
