@@ -5,4 +5,5 @@ import (
 	_ "github.com/cerberauth/iamigrate/pkg/storage/azblob"
 	_ "github.com/cerberauth/iamigrate/pkg/storage/gs"
 	_ "github.com/cerberauth/iamigrate/pkg/storage/s3"
+	_ "github.com/cerberauth/iamigrate/pkg/storage/sftp"
 )
