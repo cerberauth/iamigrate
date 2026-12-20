@@ -1,9 +1,11 @@
-# Spins up a disposable fake-gcs-server for the Google Cloud Storage job
-# store's contract tests in internal/jobs/gcsstore.
+# Spins up a disposable fake-gcs-server for the contract tests of the Google
+# Cloud Storage job store (internal/jobs/gcsstore) and of the gs:// storage
+# scheme (pkg/storage/gs).
 #
 # Usage:
 #   docker compose -f .docker/fake-gcs/docker-compose.yml up --wait
 #   STORAGE_EMULATOR_HOST=http://127.0.0.1:4443 go test ./internal/jobs/gcsstore/ -run TestFakeGCSContract
+#   STORAGE_EMULATOR_HOST=127.0.0.1:4443 go test ./pkg/storage/gs/ -run TestFakeGCS
 #   docker compose -f .docker/fake-gcs/docker-compose.yml down -v
 services:
   fake-gcs:

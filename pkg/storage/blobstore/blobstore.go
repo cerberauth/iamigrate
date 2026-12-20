@@ -25,9 +25,22 @@ import (
 // uploads for S3, staged blocks for Azure, resumable chunks for GCS.
 const partSize = 16 << 20
 
+// WriterParam is a query parameter of a URI that sets an option of the
+// objects written, rather than one of the bucket: a customer-managed
+// encryption key, say. The backend removes it from the query before opening
+// the bucket, and applies it to each object it creates.
+type WriterParam struct {
+	// Name is the query parameter.
+	Name string
+	// Before returns the blob.WriterOptions.BeforeWrite hook for the value
+	// given, or an error if it is invalid.
+	Before func(value string) (func(asFunc func(any) bool) error, error)
+}
+
 // Backend is a storage.Backend over the buckets of one gocloud.dev scheme.
 type Backend struct {
 	scheme string
+	params []WriterParam
 
 	mu      sync.Mutex
 	buckets map[string]*blob.Bucket
@@ -35,35 +48,63 @@ type Backend struct {
 
 // New returns the backend of scheme, which must be one gocloud.dev's default
 // URL mux can open (its package imported for side effects).
-func New(scheme string) *Backend {
-	return &Backend{scheme: scheme, buckets: map[string]*blob.Bucket{}}
+func New(scheme string, params ...WriterParam) *Backend {
+	return &Backend{scheme: scheme, params: params, buckets: map[string]*blob.Bucket{}}
 }
 
 // Register registers a backend of scheme with the storage package.
-func Register(scheme string) { storage.Register(scheme, New(scheme)) }
+func Register(scheme string, params ...WriterParam) {
+	storage.Register(scheme, New(scheme, params...))
+}
 
-// bucket opens the bucket u names, once per distinct bucket URL.
-func (b *Backend) bucket(ctx context.Context, u *url.URL) (*blob.Bucket, string, error) {
+// bucket opens the bucket u names, once per distinct bucket URL. It returns
+// the object key and the hook that applies the URI's writer parameters.
+func (b *Backend) bucket(ctx context.Context, u *url.URL) (*blob.Bucket, string, func(func(any) bool) error, error) {
 	if u.Host == "" {
-		return nil, "", fmt.Errorf("storage: %s URI %q names no bucket", b.scheme, storage.Redact(u.String()))
+		return nil, "", nil, fmt.Errorf("storage: %s URI %q names no bucket", b.scheme, storage.Redact(u.String()))
 	}
-	bu := url.URL{Scheme: b.scheme, Host: u.Host, RawQuery: u.RawQuery}
+	q := u.Query()
+	var hooks []func(func(any) bool) error
+	for _, p := range b.params {
+		v := q.Get(p.Name)
+		if v == "" {
+			continue
+		}
+		q.Del(p.Name)
+		hook, err := p.Before(v)
+		if err != nil {
+			return nil, "", nil, fmt.Errorf("storage: %s: %q: %w", b.scheme, p.Name, err)
+		}
+		hooks = append(hooks, hook)
+	}
+	bu := url.URL{Scheme: b.scheme, Host: u.Host, RawQuery: q.Encode()}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	bkt, ok := b.buckets[bu.String()]
 	if !ok {
 		var err error
 		if bkt, err = blob.OpenBucket(ctx, bu.String()); err != nil {
-			return nil, "", fmt.Errorf("storage: opening %s bucket %q: %w", b.scheme, u.Host, err)
+			return nil, "", nil, fmt.Errorf("storage: opening %s bucket %q: %w", b.scheme, u.Host, err)
 		}
 		b.buckets[bu.String()] = bkt
 	}
-	return bkt, strings.TrimPrefix(u.Path, "/"), nil
+	var before func(func(any) bool) error
+	if len(hooks) > 0 {
+		before = func(asFunc func(any) bool) error {
+			for _, h := range hooks {
+				if err := h(asFunc); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	return bkt, strings.TrimPrefix(u.Path, "/"), before, nil
 }
 
 // Open implements storage.Backend.
 func (b *Backend) Open(ctx context.Context, u *url.URL) (io.ReadCloser, error) {
-	bkt, key, err := b.bucket(ctx, u)
+	bkt, key, _, err := b.bucket(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +121,7 @@ func (b *Backend) Open(ctx context.Context, u *url.URL) (io.ReadCloser, error) {
 // Create implements storage.Backend. The object appears when Commit
 // succeeds; a writer closed before that aborts the upload.
 func (b *Backend) Create(ctx context.Context, u *url.URL) (storage.Writer, error) {
-	bkt, key, err := b.bucket(ctx, u)
+	bkt, key, before, err := b.bucket(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +131,7 @@ func (b *Backend) Create(ctx context.Context, u *url.URL) (storage.Writer, error
 	// Canceling the context aborts the upload, which is how a writer is
 	// discarded.
 	wctx, cancel := context.WithCancel(ctx)
-	w, err := bkt.NewWriter(wctx, key, &blob.WriterOptions{BufferSize: partSize})
+	w, err := bkt.NewWriter(wctx, key, &blob.WriterOptions{BufferSize: partSize, BeforeWrite: before})
 	if err != nil {
 		cancel()
 		return nil, wrap(b.scheme, u, err)
@@ -100,7 +141,7 @@ func (b *Backend) Create(ctx context.Context, u *url.URL) (storage.Writer, error
 
 // List implements storage.Backend: the objects directly under the prefix u.
 func (b *Backend) List(ctx context.Context, u *url.URL) ([]string, error) {
-	bkt, prefix, err := b.bucket(ctx, u)
+	bkt, prefix, _, err := b.bucket(ctx, u)
 	if err != nil {
 		return nil, err
 	}
