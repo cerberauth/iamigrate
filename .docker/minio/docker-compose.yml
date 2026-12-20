@@ -1,11 +1,11 @@
-# Spins up a disposable MinIO for the S3 job store's contract tests in
-# internal/jobs/s3store. (MinIO no longer publishes images of its own; this
-# is Bitnami's last build.)
+# Spins up a disposable MinIO for the contract tests of the S3 job store
+# (internal/jobs/s3store) and of the s3:// storage scheme (pkg/storage/s3).
+# (MinIO no longer publishes images of its own; this is Bitnami's last build.)
 #
 # Usage:
 #   docker compose -f .docker/minio/docker-compose.yml up --wait
 #   IAMIGRATE_TEST_S3_ENDPOINT=http://127.0.0.1:9000 AWS_ACCESS_KEY_ID=iamigrate AWS_SECRET_ACCESS_KEY=iamigrate-secret \
-#     go test ./internal/jobs/s3store/ -run TestMinIOContract
+#     go test ./internal/jobs/s3store/ ./pkg/storage/s3/ -run 'TestMinIO'
 #   docker compose -f .docker/minio/docker-compose.yml down -v
 services:
   minio:
@@ -17,7 +17,9 @@ services:
     ports:
       - "9000:9000"
     healthcheck:
-      test: ["CMD", "curl", "-fs", "http://127.0.0.1:9000/minio/health/live"]
+      # Healthy once the default bucket exists, not just once MinIO is up:
+      # the bucket is created after the server starts.
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:9000/minio/health/live && test -d /bitnami/minio/data/iamigrate-jobs"]
       interval: 2s
       timeout: 2s
       retries: 30
