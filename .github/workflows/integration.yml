@@ -194,6 +194,25 @@ jobs:
         env:
           AZURE_STORAGE_CONNECTION_STRING: UseDevelopmentStorage=true
 
+  sftp:
+    name: Storage sftp:// (OpenSSH)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start OpenSSH
+        run: |
+          ssh-keygen -t ed25519 -N '' -f "$RUNNER_TEMP/sftp-key"
+          SFTP_PUBLIC_KEY="$(cat "$RUNNER_TEMP/sftp-key.pub")" docker compose -f .docker/sftp/docker-compose.yml up --wait
+      - name: Test
+        run: go test ./pkg/storage/sftp/... -run TestOpenSSH -count=1 -v
+        env:
+          IAMIGRATE_TEST_SFTP_ADDR: 127.0.0.1:2222
+          IAMIGRATE_TEST_SFTP_IDENTITY: ${{ runner.temp }}/sftp-key
+
   # Auth0 is a hosted service with a single, always-current Management API
   # (v2): there is no version to pin, and no emulator. This runs the real login
   # test against a dedicated dev tenant, only where its secrets exist (never
