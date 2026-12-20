@@ -30,6 +30,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/twmb/franz-go v1.22.4
 	github.com/twmb/franz-go/pkg/kmsg v1.15.2
+	github.com/twmb/franz-go/pkg/kmsg/v2 v2.0.1
 	gocloud.dev v0.51.0
 	golang.org/x/crypto v0.58.0
 	golang.org/x/sys v0.49.0
