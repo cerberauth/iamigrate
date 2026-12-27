@@ -175,6 +175,41 @@ jobs:
         env:
           COGNITO_ENDPOINT: http://127.0.0.1:15000
 
+  mysql:
+    name: SQL source (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The long-term support releases of both servers. Renovate bumps the
+        # defaults in .docker/mysql, not these.
+        include:
+          - {service: mysql, image: "mysql:8.4"}
+          - {service: mysql, image: "mysql:9.7"}
+          - {service: mariadb, image: "mariadb:10.11"}
+          - {service: mariadb, image: "mariadb:11.8"}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start the database
+        run: docker compose -f .docker/mysql/docker-compose.yml up --wait "${{ matrix.service }}"
+        env:
+          MYSQL_IMAGE: ${{ matrix.image }}
+          MARIADB_IMAGE: ${{ matrix.image }}
+      - name: Test
+        run: go test ./pkg/connector/sqlsource/mysql/... -run TestLiveMySQL -count=1 -v
+        env:
+          MYSQL_DSN: iamigrate:iamigrate@tcp(127.0.0.1:3306)/iamigrate
+      - name: Database logs
+        if: failure()
+        run: docker compose -f .docker/mysql/docker-compose.yml logs
+        env:
+          MYSQL_IMAGE: ${{ matrix.image }}
+          MARIADB_IMAGE: ${{ matrix.image }}
+
   s3:
     name: Storage s3:// (MinIO)
     runs-on: ubuntu-latest

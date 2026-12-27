@@ -179,6 +179,7 @@ func TestRedact(t *testing.T) {
 		{"postgres://app:s3cr%40t@db:5432/app", "dial postgres://app:s3cr%40t@db:5432/app: s3cr@t", "dial ***: ***"},
 		{"server=db;user id=app;password=Pw0rd!;database=app", "login failed: Pw0rd!", "login failed: ***"},
 		{"app:pw@tcp(db)/app", "nothing secret", "nothing secret"},
+		{"app:s3cr@t:x@tcp(db:3306)/app", "refused s3cr@t:x", "refused ***"},
 	} {
 		err := sqlsource.Redact(fmt.Errorf("%s: %w", c.msg, cause), c.dsn)
 		require.Equal(t, c.want+": cause", err.Error())
