@@ -76,6 +76,27 @@ func ParseMFASpec(s string) (MFASpec, error) {
 	return MFASpec{Type: cmf.MFAType(typ), Rate: rate}, nil
 }
 
+// LinkedSpec is one parsed --linked <kind>:rate=<0-1> flag.
+type LinkedSpec struct {
+	Kind cmf.LinkKind
+	Rate float64
+}
+
+// ParseLinkedSpec parses "local|federated:rate=<0-1>" into a LinkedSpec.
+func ParseLinkedSpec(s string) (LinkedSpec, error) {
+	kind, paramStr, ok := strings.Cut(s, ":")
+	k := cmf.LinkKind(kind)
+	if !ok || (k != cmf.LinkLocal && k != cmf.LinkFederated) {
+		return LinkedSpec{}, fmt.Errorf("fixture: --linked %q must be local:rate=<0-1> or federated:rate=<0-1>", s)
+	}
+	rateStr, ok := strings.CutPrefix(paramStr, "rate=")
+	rate, err := strconv.ParseFloat(rateStr, 64)
+	if !ok || err != nil || rate < 0 || rate > 1 {
+		return LinkedSpec{}, fmt.Errorf("fixture: --linked %q has an invalid rate (must be rate=<0-1>)", s)
+	}
+	return LinkedSpec{Kind: k, Rate: rate}, nil
+}
+
 // Identifier is a login identifier a fixture user can be given.
 type Identifier string
 
@@ -122,6 +143,9 @@ type ExportOptions struct {
 	Count  int
 	Hashes []HashSpec
 	MFAs   []MFASpec
+	// Linked draws, independently for each spec, whether a user has a linked
+	// identity of that kind.
+	Linked []LinkedSpec
 	// Identifiers is distributed round-robin across users, like Hashes.
 	// Empty means every user gets an email only.
 	Identifiers   []IdentifierSpec

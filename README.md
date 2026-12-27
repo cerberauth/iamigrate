@@ -109,6 +109,19 @@ iamigrate set-passwords --in ./export/users.cmf.jsonl.gz --out ./export/users-wi
   --hash bcrypt:cost=10 --passwords-out ./passwords.csv
 ```
 
+## Linked identities
+
+A CMF user's own fields are their primary identity. `linked_identities` (CMF 1.1; 1.0 files are still read) lists the other ways they sign in to the same account: `local` ones, with their own identifiers and password, and `federated` ones, naming a `provider` and the person's `subject` there.
+
+```json
+"linked_identities": [
+  {"kind": "local", "source_id": "auth0|abc", "emails": [{"value": "b@example.com", "verified": true}], "password": {"algorithm": "bcrypt", "hash": {"value": "$2b$10$...", "encoding": "utf8"}, "portable": true}},
+  {"kind": "federated", "provider": "google-oauth2", "subject": "1234567890"}
+]
+```
+
+`testdata generate --linked local:rate=0.2 --linked federated:rate=0.3` gives some users of a fixture such identities.
+
 ## Migrating from a flat file
 
 ```sh

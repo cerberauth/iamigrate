@@ -20,7 +20,7 @@ func init() {
 	if err != nil {
 		panic(fmt.Sprintf("cmf: parsing embedded user schema: %v", err))
 	}
-	const schemaURL = "https://cerberauth.com/iamigrate/schema/user-1.0.json"
+	const schemaURL = "https://cerberauth.com/iamigrate/schema/user-1.1.json"
 	if err := c.AddResource(schemaURL, doc); err != nil {
 		panic(fmt.Sprintf("cmf: adding embedded user schema: %v", err))
 	}
@@ -37,8 +37,8 @@ func ValidateVersion(v string) error {
 	if v == "" {
 		return fmt.Errorf("cmf: missing cmf_version")
 	}
-	if v != Version {
-		return fmt.Errorf("cmf: unsupported cmf_version %q (this build understands %q)", v, Version)
+	if v != Version && v != version1_0 {
+		return fmt.Errorf("cmf: unsupported cmf_version %q (this build understands %q and %q)", v, version1_0, Version)
 	}
 	return nil
 }

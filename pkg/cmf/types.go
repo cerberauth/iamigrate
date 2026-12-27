@@ -4,8 +4,12 @@ package cmf
 
 import "time"
 
-// Version is the CMF format version this package encodes and validates.
-const Version = "1.0"
+// Version is the CMF format version this package encodes. It also reads
+// version1_0, which has no linked_identities.
+const (
+	Version    = "1.1"
+	version1_0 = "1.0"
+)
 
 // Algorithm identifies a password hashing algorithm as captured by a source
 // connector and normalized into the CMF password object.
@@ -138,6 +142,38 @@ type Membership struct {
 	Roles        []string `json:"roles,omitempty"`
 }
 
+// LinkKind is how a linked identity signs in.
+type LinkKind string
+
+const (
+	// LinkLocal is a second credential of the account: identifiers with
+	// their own password.
+	LinkLocal LinkKind = "local"
+	// LinkFederated is a social or enterprise login attached to the account.
+	LinkFederated LinkKind = "federated"
+)
+
+// LinkedIdentity is another way the person signs in to the same account. The
+// user's own fields are the primary identity; these are the additional ones.
+type LinkedIdentity struct {
+	Kind LinkKind `json:"kind"`
+	// SourceID is the linked account's own ID in the source, when it had one.
+	SourceID string `json:"source_id,omitempty"`
+
+	// Emails, Phones, Username, Password and MFAFactors are a local
+	// identity's own identifiers and credentials.
+	Emails     []Contact   `json:"emails,omitempty"`
+	Phones     []Contact   `json:"phones,omitempty"`
+	Username   string      `json:"username,omitempty"`
+	Password   *Password   `json:"password,omitempty"`
+	MFAFactors []MFAFactor `json:"mfa_factors,omitempty"`
+
+	// Provider and Subject name a federated identity: the source's name for
+	// the provider (a connection name, an issuer) and the person's ID there.
+	Provider string `json:"provider,omitempty"`
+	Subject  string `json:"subject,omitempty"`
+}
+
 // Provenance records where a CMF record came from, for traceability and
 // diffing across re-runs.
 type Provenance struct {
@@ -162,6 +198,8 @@ type User struct {
 	Roles        []string       `json:"roles,omitempty"`
 	GlobalRoles  []string       `json:"global_roles,omitempty"`
 	Memberships  []Membership   `json:"memberships,omitempty"`
+	// LinkedIdentities are the account's other identities.
+	LinkedIdentities []LinkedIdentity `json:"linked_identities,omitempty"`
 	// TargetIDs is the user ID each target is to give this user, by target
 	// connector name, assigned once by the mapping's ids.target strategy
 	// before the import so every run, resumed ones included, sends the

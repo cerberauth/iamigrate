@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 )
@@ -29,7 +30,20 @@ func UserView(u cmf.User) map[string]any {
 	if len(u.TargetIDs) > 0 {
 		v["target_ids"] = u.TargetIDs
 	}
+	if len(u.LinkedIdentities) > 0 {
+		v["linked_identities"] = withoutCredentials(u.LinkedIdentities)
+	}
 	return v
+}
+
+// withoutCredentials returns ids with their passwords and MFA factors left
+// out.
+func withoutCredentials(ids []cmf.LinkedIdentity) []cmf.LinkedIdentity {
+	out := slices.Clone(ids)
+	for i := range out {
+		out[i].Password, out[i].MFAFactors = nil, nil
+	}
+	return out
 }
 
 // Actions a keep/drop/replace answer can name.
@@ -41,8 +55,8 @@ const (
 
 // UserAnswer is the answer to export.user or import.user: keep the user,
 // drop it (with a reason), or replace it. A replacement is the user minus
-// its credentials, which are kept as they were: only hash.translate and
-// mfa.translate change them.
+// its credentials and linked identities, which are kept as they were: only
+// hash.translate and mfa.translate change credentials.
 type UserAnswer struct {
 	Action string          `json:"action"`
 	Reason string          `json:"reason,omitempty"`
@@ -68,6 +82,7 @@ func (a UserAnswer) Apply(u cmf.User) (cmf.User, bool, error) {
 			return u, false, fmt.Errorf("replacement user has source_id %q, not %q", r.SourceID, u.SourceID)
 		}
 		r.CMFVersion, r.Password, r.MFAFactors = u.CMFVersion, u.Password, u.MFAFactors
+		r.LinkedIdentities = u.LinkedIdentities
 		if r.Provenance.SourceConnector == "" {
 			r.Provenance = u.Provenance
 		}
