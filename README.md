@@ -287,6 +287,21 @@ The drivers are:
 
 Binary columns come through as bytes (read as hex), so hashes and salts stored as `BLOB` are described like a flat file's. An optional `--memberships-query` (`user_id`, `organization`, `role`) fills the users' memberships. See [Export users from a SQL database](https://www.cerberauth.com/docs/iamigrate/guides/export/sql/).
 
+## Migrating from an application's database
+
+Some applications are sources of their own: `export --source <app>` runs a built-in query over their tables and reads their password hashes, with no `mapping.yaml` to write. `--driver` and the DSN are the [SQL source](#migrating-from-a-sql-database)'s. `--table-prefix` names tables installed under another prefix, and `--query` replaces the built-in query on a customized schema (it must return the same columns).
+
+```sh
+export SQL_DSN='user:password@tcp(db:3306)/app'
+iamigrate export --source drupal --driver mysql --out ./export/
+```
+
+A password hashed in a way iamigrate can't carry is kept as non-portable, and its user listed in the manifest's `requires_password_reset`. One that may be in clear is left out, its user listed too.
+
+| `--source` | Passwords carried | Reset required |
+|---|---|---|
+| `drupal` (8 and later) | bcrypt (10.1+), Argon2 | `$S$` and `$P$` hashes of earlier versions |
+
 ## Migrating from an LDAP directory
 
 `export --source ldap` reads the users of OpenLDAP, 389 Directory Server and other LDAP directories, a page at a time:

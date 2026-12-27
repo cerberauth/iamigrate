@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/cerberauth/iamigrate/pkg/connector/appsource"
 	"github.com/cerberauth/iamigrate/pkg/connector/sqlsource"
 	"github.com/cerberauth/iamigrate/pkg/secret"
 	"github.com/cerberauth/x/fsx"
@@ -21,16 +22,20 @@ const envSQLDSN = "SQL_DSN"
 type sqlFlags struct {
 	driver, dsn, dsnFile                                    string
 	query, organizationsQuery, rolesQuery, membershipsQuery string
+	tablePrefix                                             string
+	// tablePrefixSet tells an empty --table-prefix from none.
+	tablePrefixSet bool
 }
 
 func (f *sqlFlags) register(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&f.driver, "driver", "", "database engine: "+strings.Join(sqlsource.Engines(), "|")+" (required; sql source)")
-	cmd.Flags().StringVar(&f.dsn, "dsn", "", "database DSN, in the engine's own syntax, or a secret reference to it (or $"+envSQLDSN+", or --dsn-file; sql source)")
-	cmd.Flags().StringVar(&f.dsnFile, "dsn-file", "", "file holding the database DSN, e.g. a mounted secret (sql source)")
-	cmd.Flags().StringVar(&f.query, "query", "", "SQL selecting the users, one row each, or @file.sql (sql source), or a WHERE clause narrowing the accounts (sap-cdc source)")
+	cmd.Flags().StringVar(&f.driver, "driver", "", "database engine: "+strings.Join(sqlsource.Engines(), "|")+" (required; sql and application sources)")
+	cmd.Flags().StringVar(&f.dsn, "dsn", "", "database DSN, in the engine's own syntax, or a secret reference to it (or $"+envSQLDSN+", or --dsn-file; sql and application sources)")
+	cmd.Flags().StringVar(&f.dsnFile, "dsn-file", "", "file holding the database DSN, e.g. a mounted secret (sql and application sources)")
+	cmd.Flags().StringVar(&f.query, "query", "", "SQL selecting the users, one row each, or @file.sql (sql source; application sources: replaces the built-in query, returning the same columns), or a WHERE clause narrowing the accounts (sap-cdc source)")
 	cmd.Flags().StringVar(&f.organizationsQuery, "organizations-query", "", "SQL selecting the organizations, or @file.sql, mapped by the organizations section of --mapping (sql source)")
 	cmd.Flags().StringVar(&f.rolesQuery, "roles-query", "", "SQL selecting the roles, or @file.sql, mapped by the roles section of --mapping (sql source)")
 	cmd.Flags().StringVar(&f.membershipsQuery, "memberships-query", "", "SQL selecting the memberships (user_id, organization, role), or @file.sql, joined into the users (sql source)")
+	cmd.Flags().StringVar(&f.tablePrefix, "table-prefix", "", "prefix of the application's table names, when not the one it installs with (application sources)")
 }
 
 // given reports whether any sql source flag is set.
@@ -38,9 +43,9 @@ func (f sqlFlags) given() bool {
 	return f != sqlFlags{}
 }
 
-// options checks the flags and returns the export options they describe,
-// the DSN resolved.
-func (f sqlFlags) options() (sqlsource.ExportOptions, error) {
+// databaseOptions returns the engine and DSN the flags name, and the
+// --query, read from its file.
+func (f sqlFlags) databaseOptions() (sqlsource.ExportOptions, error) {
 	if _, err := sqlsource.Lookup(f.driver); err != nil {
 		return sqlsource.ExportOptions{}, fmt.Errorf("--driver: %w", err)
 	}
@@ -49,11 +54,26 @@ func (f sqlFlags) options() (sqlsource.ExportOptions, error) {
 		return sqlsource.ExportOptions{}, err
 	}
 	opts := sqlsource.ExportOptions{Driver: f.driver, DSN: dsn}
+	if opts.Query, err = readQuery(f.query); err != nil {
+		return opts, fmt.Errorf("--query: %w", err)
+	}
+	return opts, nil
+}
+
+// options checks the flags and returns the export options they describe,
+// the DSN resolved.
+func (f sqlFlags) options() (sqlsource.ExportOptions, error) {
+	if f.tablePrefixSet {
+		return sqlsource.ExportOptions{}, fmt.Errorf("--table-prefix only applies to --source %s", strings.Join(appsource.Names(), ", "))
+	}
+	opts, err := f.databaseOptions()
+	if err != nil {
+		return opts, err
+	}
 	for _, q := range []struct {
 		flag, value string
 		into        *string
 	}{
-		{"--query", f.query, &opts.Query},
 		{"--organizations-query", f.organizationsQuery, &opts.OrganizationsQuery},
 		{"--roles-query", f.rolesQuery, &opts.RolesQuery},
 		{"--memberships-query", f.membershipsQuery, &opts.MembershipsQuery},
@@ -64,6 +84,22 @@ func (f sqlFlags) options() (sqlsource.ExportOptions, error) {
 	}
 	if strings.TrimSpace(opts.Query) == "" {
 		return opts, errors.New("--query is required for --source sql")
+	}
+	return opts, nil
+}
+
+// appOptions returns the export options of an application source.
+func (f sqlFlags) appOptions() (appsource.ExportOptions, error) {
+	if f.organizationsQuery != "" || f.rolesQuery != "" || f.membershipsQuery != "" {
+		return appsource.ExportOptions{}, fmt.Errorf("--organizations-query, --roles-query and --memberships-query only apply to --source %s", sqlsource.Name)
+	}
+	db, err := f.databaseOptions()
+	if err != nil {
+		return appsource.ExportOptions{}, err
+	}
+	opts := appsource.ExportOptions{Driver: db.Driver, DSN: db.DSN, Query: db.Query}
+	if f.tablePrefixSet {
+		opts.TablePrefix = &f.tablePrefix
 	}
 	return opts, nil
 }
