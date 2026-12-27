@@ -27,7 +27,7 @@ func (f *sqlFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.driver, "driver", "", "database engine: "+strings.Join(sqlsource.Engines(), "|")+" (required; sql source)")
 	cmd.Flags().StringVar(&f.dsn, "dsn", "", "database DSN, in the engine's own syntax, or a secret reference to it (or $"+envSQLDSN+", or --dsn-file; sql source)")
 	cmd.Flags().StringVar(&f.dsnFile, "dsn-file", "", "file holding the database DSN, e.g. a mounted secret (sql source)")
-	cmd.Flags().StringVar(&f.query, "query", "", "SQL selecting the users, one row each, or @file.sql (sql source)")
+	cmd.Flags().StringVar(&f.query, "query", "", "SQL selecting the users, one row each, or @file.sql (sql source), or a WHERE clause narrowing the accounts (sap-cdc source)")
 	cmd.Flags().StringVar(&f.organizationsQuery, "organizations-query", "", "SQL selecting the organizations, or @file.sql, mapped by the organizations section of --mapping (sql source)")
 	cmd.Flags().StringVar(&f.rolesQuery, "roles-query", "", "SQL selecting the roles, or @file.sql, mapped by the roles section of --mapping (sql source)")
 	cmd.Flags().StringVar(&f.membershipsQuery, "memberships-query", "", "SQL selecting the memberships (user_id, organization, role), or @file.sql, joined into the users (sql source)")

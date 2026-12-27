@@ -30,6 +30,7 @@ func newRollbackCmd() *cobra.Command {
 	addCryptoFlags(cmd)
 	cmd.AddCommand(newRollbackAuth0Cmd())
 	cmd.AddCommand(newRollbackKratosCmd())
+	cmd.AddCommand(newRollbackSAPCDCCmd())
 	return cmd
 }
 

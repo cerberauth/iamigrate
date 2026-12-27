@@ -150,6 +150,9 @@ type Manifest struct {
 	// RequiresPasswordReset are the users exported without the password they
 	// have in the source, which it never gives out.
 	RequiresPasswordReset []string `json:"requires_password_reset,omitempty"`
+	// NonPortableIdentities counts the social and federated sign-ins of the
+	// exported users, which aren't carried.
+	NonPortableIdentities int `json:"non_portable_identities,omitempty"`
 }
 
 // ImportError is a single user's failure during a target import.

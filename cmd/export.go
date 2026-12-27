@@ -20,6 +20,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector/keycloak"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
 	"github.com/cerberauth/iamigrate/pkg/connector/ldapsource"
+	"github.com/cerberauth/iamigrate/pkg/connector/sapcdc"
 	"github.com/cerberauth/iamigrate/pkg/connector/scim"
 	"github.com/cerberauth/iamigrate/pkg/connector/sqlsource"
 	iamhash "github.com/cerberauth/iamigrate/pkg/hash"
@@ -54,14 +55,16 @@ func newExportCmd() *cobra.Command {
 		sqlOpts     sqlFlags
 		ldapOpts    ldapFlags
 		scimOpts    scimFlags
+		cdcOpts     sapCDCFlags
+		cdcExport   sapcdc.ExportOptions
 	)
 
 	cmd := &cobra.Command{
 		Use:   "export",
 		Short: "Export identities from a source into CMF",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if source != flatfile.Name && source != sqlsource.Name && source != kratos.Name && source != keycloak.Name && source != firebase.Name && source != auth0.Name && source != azureb2c.Name && source != ldapsource.Name && source != ldapsource.ActiveDirectoryName && source != scim.Name {
-				return fmt.Errorf("unsupported --source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", \"activedirectory\", and \"scim\"; use `iamigrate testdata generate` for the fixture source)", source)
+			if source != flatfile.Name && source != sqlsource.Name && source != kratos.Name && source != keycloak.Name && source != firebase.Name && source != auth0.Name && source != azureb2c.Name && source != ldapsource.Name && source != ldapsource.ActiveDirectoryName && source != scim.Name && source != sapcdc.Name {
+				return fmt.Errorf("unsupported --source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", \"activedirectory\", \"scim\", and \"sap-cdc\"; use `iamigrate testdata generate` for the fixture source)", source)
 			}
 			if (source == flatfile.Name || source == keycloak.Name) && in == "" {
 				return fmt.Errorf("--in is required for --source %s", source)
@@ -102,6 +105,18 @@ func newExportCmd() *cobra.Command {
 				}
 			} else if scimOpts.tokenURL != "" || len(scimOpts.scopes) > 0 {
 				return fmt.Errorf("--token-url and --scope only apply to --source %s", scim.Name)
+			}
+			if source != sapcdc.Name && (cdcOpts.given() || cdcExport.CountTFA) {
+				return fmt.Errorf("--api-key, --data-center, --user-key, --secret and --count-tfa only apply to --source %s", sapcdc.Name)
+			}
+			var cdcClient *sapcdc.Client
+			if source == sapcdc.Name {
+				var err error
+				if cdcClient, err = cdcOpts.client(); err != nil {
+					return err
+				}
+				// --query and --limit are shared with other sources.
+				cdcExport.Query, sqlOpts.query = sqlOpts.query, ""
 			}
 			if source != sqlsource.Name && sqlOpts.given() {
 				return fmt.Errorf("--driver, --dsn, --dsn-file and the --*query flags only apply to --source %s", sqlsource.Name)
@@ -254,6 +269,9 @@ func newExportCmd() *cobra.Command {
 				src, opts = ldapsource.NewActiveDirectory(), ldapExport
 			case scim.Name:
 				src, opts = scim.New(scimClient), scim.ExportOptions{GroupsAs: ldapOpts.groupsAs}
+			case sapcdc.Name:
+				cdcExport.Limit = a0Export.Limit
+				src, opts = sapcdc.New(cdcClient), cdcExport
 			case sqlsource.Name:
 				sqlExport.Mapping = fileMapping
 				src, opts = sqlsource.New(), sqlExport
@@ -306,6 +324,16 @@ func newExportCmd() *cobra.Command {
 			// that landed in app_metadata is flagged as a manual step.
 			appKeys, userKeys := keys.sorted()
 			m := mapping.Scaffold("", "", appKeys, userKeys)
+			if source == sapcdc.Name {
+				// data, preferences and custom profile attributes are all the
+				// site's own: each is to be checked.
+				for _, k := range userKeys {
+					m.ManualSteps = append(m.ManualSteps, mapping.ManualStep{
+						Field:  "user_metadata." + k,
+						Reason: fmt.Sprintf("confirm the custom profile attribute %s should be kept", k),
+					})
+				}
+			}
 			// Keep how the file's columns were read next to the export, and
 			// don't lose it when --mapping is the file written here.
 			m.RecordsPath, m.Fields, m.Identities = fileMapping.RecordsPath, fileMapping.Fields, fileMapping.Identities
@@ -326,7 +354,7 @@ func newExportCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory|scim")
+	cmd.Flags().StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory|scim|sap-cdc")
 	_ = cmd.MarkFlagRequired("source")
 	cmd.Flags().StringVar(&in, "in", "", "input file path (flatfile source), or a kc.sh export realm file or directory (keycloak source)")
 	cmd.Flags().StringVar(&format, "format", "csv", "input format: csv|json (flatfile source)")
@@ -336,6 +364,8 @@ func newExportCmd() *cobra.Command {
 	ldapOpts.register(cmd)
 	cmd.Flags().StringVar(&scimOpts.tokenURL, "token-url", "", "OAuth token endpoint, with --client-id and --client-secret (scim source, or $SCIM_TOKEN_URL)")
 	cmd.Flags().StringSliceVar(&scimOpts.scopes, "scope", nil, "OAuth scopes to ask for, comma-separated (scim source)")
+	cdcOpts.register(cmd)
+	cmd.Flags().BoolVar(&cdcExport.CountTFA, "count-tfa", false, "count each account's second factors as non-portable, one extra call per account (sap-cdc source)")
 	cmd.Flags().StringVar(&outDir, "out", "./export/", "output directory")
 	cmd.Flags().StringVar(&adminURL, "admin-url", "", "Kratos Admin API base URL (or $KRATOS_ADMIN_URL, kratos source)")
 	fbAuth.register(cmd)
@@ -349,7 +379,7 @@ func newExportCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&withOrganizations, "with-organizations", false, "also export organizations, roles and memberships, to organizations.cmf.jsonl, roles.cmf.jsonl and the users; Identity Platform tenants are the organizations of firebase (auth0, keycloak and firebase sources)")
 	cmd.Flags().BoolVar(&kcExport.GroupsAsOrganizations, "groups-as-organizations", false, "take the organizations from the realm's top-level groups instead of its organizations (keycloak source, with --with-organizations)")
 	cmd.Flags().BoolVar(&kcExport.ClientRoles, "client-roles", false, "also export the roles of the realm's own clients (keycloak source, with --with-organizations)")
-	cmd.Flags().IntVar(&a0Export.Limit, "limit", 0, "export at most this many users, to try an export on a sample (default: no limit; auth0 and azure-ad-b2c sources)")
+	cmd.Flags().IntVar(&a0Export.Limit, "limit", 0, "export at most this many users, to try an export on a sample (default: no limit; auth0, azure-ad-b2c and sap-cdc sources)")
 	addHooksFlag(cmd)
 	addCryptoFlags(cmd)
 	cmd.Flags().BoolVar(&noGzip, "no-gzip", false, "write users.cmf.jsonl uncompressed instead of users.cmf.jsonl.gz")
@@ -400,7 +430,7 @@ var (
 	// organizationSources are the sources --with-organizations applies to.
 	organizationSources = []string{auth0.Name, keycloak.Name, firebase.Name}
 
-	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name, ldapsource.Name, ldapsource.ActiveDirectoryName, scim.Name}
+	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name, ldapsource.Name, ldapsource.ActiveDirectoryName, scim.Name, sapcdc.Name}
 	hashAlgorithms = []string{
 		string(cmf.AlgBcrypt), string(cmf.AlgScrypt), string(cmf.AlgPBKDF2), string(cmf.AlgArgon2),
 		string(cmf.AlgMD5), string(cmf.AlgSHA1), string(cmf.AlgSHA256), string(cmf.AlgSHA512),

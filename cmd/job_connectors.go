@@ -16,6 +16,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector/keycloak"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
 	"github.com/cerberauth/iamigrate/pkg/connector/ldapsource"
+	"github.com/cerberauth/iamigrate/pkg/connector/sapcdc"
 	"github.com/cerberauth/iamigrate/pkg/connector/scim"
 	"github.com/cerberauth/iamigrate/pkg/connector/sqlsource"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
@@ -43,6 +44,9 @@ const (
 	paramGroupBaseDN      = "group_base_dn"
 	paramGroupFilter      = "group_filter"
 	paramTokenURL         = "token_url"
+	paramAPIKey           = "api_key"
+	paramDataCenter       = "data_center"
+	paramUserKey          = "user_key"
 	paramDSNFile          = "dsn_file"
 	paramQuery            = "query"
 	paramOrgsQuery        = "organizations_query"
@@ -154,6 +158,16 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 			return ldapsource.NewActiveDirectory(), opts, nil
 		}
 		return ldapsource.New(), opts, nil
+	case sapcdc.Name:
+		client, err := (&sapCDCFlags{apiKey: p[paramAPIKey], dataCenter: p[paramDataCenter], userKey: p[paramUserKey]}).client()
+		if err != nil {
+			return nil, nil, err
+		}
+		opts := sapcdc.ExportOptions{Query: p[paramQuery]}
+		if opts.Limit, err = intParam(p, paramExportLimit, 0); err != nil {
+			return nil, nil, err
+		}
+		return sapcdc.New(client), opts, nil
 	case sqlsource.Name:
 		// The DSN is never a param: it comes from a file or $SQL_DSN.
 		opts, err := sqlFlags{
@@ -239,7 +253,7 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		}
 		return azureb2c.New(client), opts, nil
 	default:
-		return nil, nil, fmt.Errorf("unsupported source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", \"activedirectory\", and \"scim\")", name)
+		return nil, nil, fmt.Errorf("unsupported source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", \"activedirectory\", \"scim\", and \"sap-cdc\")", name)
 	}
 }
 
@@ -299,10 +313,16 @@ func jobTarget(j *jobs.Job) (connector.TargetConnector, error) {
 			return nil, err
 		}
 		return scim.New(client), nil
+	case sapcdc.Name:
+		client, err := (&sapCDCFlags{apiKey: p[paramAPIKey], dataCenter: p[paramDataCenter], userKey: p[paramUserKey]}).client()
+		if err != nil {
+			return nil, err
+		}
+		return sapcdc.New(client), nil
 	case "":
 		return nil, fmt.Errorf("param %q is required", jobs.ParamTarget)
 	default:
-		return nil, fmt.Errorf("unsupported target %q (supports \"auth0\", \"kratos\", \"keycloak\", \"firebase\", \"cognito\", and \"scim\")", name)
+		return nil, fmt.Errorf("unsupported target %q (supports \"auth0\", \"kratos\", \"keycloak\", \"firebase\", \"cognito\", \"scim\", and \"sap-cdc\")", name)
 	}
 }
 

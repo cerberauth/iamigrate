@@ -230,7 +230,7 @@ strategies:
   identity.secondary: {strategy: metadata}
 ```
 
-- `identifier`: keep them as logins. Ory Kratos can, with an identity schema marking the items of an array trait as password identifiers; a SCIM provider is sent them all, and decides which sign in.
+- `identifier`: keep them as logins. Ory Kratos can, with an identity schema marking the items of an array trait as password identifiers; a SCIM provider is sent them all, and decides which sign in; SAP Customer Data Cloud signs in with every email, and one phone.
 - `metadata`: keep the primary ones as identifiers, and the others in `app_metadata.secondary_emails` and `secondary_phones`, which nobody can log in with.
 - `drop`: keep the primary ones only.
 
@@ -338,6 +338,25 @@ iamigrate diff scim --url https://other.example.com/scim/v2 --in ./export/users.
 - `--groups-as organizations|roles|none` says what groups become; nested groups aren't followed. On import, organizations and roles are both created as groups, their `externalId` telling them apart, and `--upsert` replaces users the provider has.
 
 Tested against [scimply](https://github.com/cerberauth/scimply).
+
+## Migrating with SAP Customer Data Cloud
+
+SAP Customer Data Cloud (Gigya) is a source and a target:
+
+```sh
+export SAP_CDC_API_KEY=... SAP_CDC_DATA_CENTER=eu1 SAP_CDC_USER_KEY=... SAP_CDC_SECRET=...
+iamigrate export --source sap-cdc --out ./export/
+iamigrate import sap-cdc --in ./export/users.cmf.jsonl.gz
+iamigrate diff sap-cdc --in ./export/users.cmf.jsonl.gz
+iamigrate rollback sap-cdc --in ./export/users.cmf.jsonl.gz --report ./export/import-report.json
+```
+
+Requests are signed with an application's userKey and secret; the application needs permission for `accounts.search`, `accounts.getAccountInfo`, `accounts.importFullAccount` and `accounts.deleteAccount` (and `accounts.tfa.getProviders` for `--count-tfa`).
+
+- **Export** pages through registered accounts with a cursor; `--query` takes a `WHERE` clause and `--limit` caps a trial run. `data.*` and `preferences` land in `app_metadata`, other profile attributes in `user_metadata`. PBKDF2, bcrypt, Argon2 and salted digests are carried over; other hashes are marked non-portable. Unregistered and lite accounts are listed as skipped, accounts without a usable password in the manifest's `requires_password_reset`, and social identities counted in `non_portable_identities`.
+- **Import** creates one account per user with the user's source ID (or assigned target ID) as `uid`; `--upsert` overwrites existing accounts. `app_metadata` is written to `data`, `user_metadata` to `profile`, and `target_fields` can set `data.*`, `profile.*` or `preferences.*`.
+
+The connector follows SAP's REST reference and hasn't been run against a live site yet. Check these on yours first: the digest behind plain `pbkdf2` (read as HMAC-SHA1), and where the salt goes for an imported digest with no `format` (read as after the password).
 
 ## Migrating with Ory Kratos
 

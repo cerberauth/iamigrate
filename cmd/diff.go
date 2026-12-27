@@ -28,6 +28,7 @@ func newDiffCmd() *cobra.Command {
 	cmd.AddCommand(newDiffFirebaseCmd())
 	cmd.AddCommand(newDiffCognitoCmd())
 	cmd.AddCommand(newDiffSCIMCmd())
+	cmd.AddCommand(newDiffSAPCDCCmd())
 	return cmd
 }
 
