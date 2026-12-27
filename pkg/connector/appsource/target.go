@@ -188,7 +188,7 @@ func (t *Target) ValidateUser(u cmf.User) []connector.Problem {
 	}
 	if p := u.Password; p != nil && p.Portable && t.Capabilities().SupportsAlgorithm(p.Algorithm) {
 		if _, err := t.app.Password(*p); err != nil {
-			add("password", err.Error(), string(p.Algorithm))
+			add(colPassword, err.Error(), string(p.Algorithm))
 		}
 	}
 	if t.app.Validate != nil {
@@ -283,6 +283,13 @@ func (t *Target) open(ctx context.Context) (*session, error) {
 			return nil, fmt.Errorf("reading the columns of %s (another name is given with --table or --table-prefix): %w", s.table(table), err)
 		}
 	}
+	key, _ := t.app.Key(cmf.User{})
+	for _, name := range []string{t.app.id(), key} {
+		if !s.has(t.app.Users, name) {
+			s.close()
+			return nil, fmt.Errorf("the table %s has no column %q", s.table(t.app.Users), name)
+		}
+	}
 	if t.app.LowerCase {
 		if err := s.readCased(ctx); err != nil {
 			s.close()
@@ -296,10 +303,7 @@ func (t *Target) open(ctx context.Context) (*session, error) {
 // user in any case would leave the column's index unused.
 func (s *session) readCased(ctx context.Context) error {
 	key, _ := s.app.Key(cmf.User{})
-	c, ok := s.column(s.app.Users, key)
-	if !ok {
-		return fmt.Errorf("the table %s has no column %q", s.table(s.app.Users), key)
-	}
+	c, _ := s.column(s.app.Users, key)
 	name := s.dialect.Quote(c.name)
 	rows, err := s.query(ctx, s.conn, s.statement("SELECT "+name+" FROM "+s.table(s.app.Users)+" WHERE "+name+" <> LOWER("+name+")"))
 	if err != nil {
@@ -694,8 +698,9 @@ func (s *session) write(ctx context.Context, d *Draft, upsert bool) (id string, 
 	if err != nil {
 		return "", false, err
 	}
+	var same Record
 	if id != "" && !strings.EqualFold(keyColumn, idColumn.name) {
-		same, err := s.find(ctx, tx, idColumn.name, id)
+		same, err = s.find(ctx, tx, idColumn.name, id)
 		if err != nil {
 			return "", false, err
 		}
@@ -720,8 +725,17 @@ func (s *session) write(ctx context.Context, d *Draft, upsert bool) (id string, 
 		if !upsert {
 			return "", false, importFailure{UserExistsCode, fmt.Errorf("the application already has this user, with ID %s", id)}
 		}
+		// Many systems let anyone take an email for a username.
+		if strings.Contains(keyValue, "@") && keyValue == s.normalize(d.User.Username) && len(d.User.Emails) > 0 && same == nil && !slices.ContainsFunc(d.User.Emails, func(c cmf.Contact) bool {
+			return strings.EqualFold(s.normalize(c.Value), keyValue)
+		}) {
+			return "", false, untranslatable("the application has the user %s, whose email is not theirs", keyValue)
+		}
 	}
 	if err := s.checkLogin(ctx, tx, d, id); err != nil {
+		return "", false, err
+	}
+	if err := s.checkUnique(ctx, tx, d, id); err != nil {
 		return "", false, err
 	}
 	if existing != nil {
@@ -774,20 +788,57 @@ func (s *session) checkLogin(ctx context.Context, tx *sql.Tx, d *Draft, id strin
 	if values == nil {
 		return nil
 	}
-	st := s.statement("SELECT * FROM " + s.table(s.app.Users) + " WHERE ")
-	if err := st.list(s.app.Users, values, " AND "); err != nil {
-		return err
+	other, err := s.otherWith(ctx, tx, values, id)
+	if err == nil && other != "" {
+		err = fmt.Errorf("the %s login %s: already linked to the user %s", d.login.link.Provider, d.login.link.Subject, other)
 	}
-	rows, err := s.query(ctx, tx, st)
-	if err != nil {
-		return err
-	}
-	for _, row := range rows {
-		if have := row.Get(s.idColumn().name); have != id {
-			return fmt.Errorf("the %s login %s: already linked to the user %s", d.login.link.Provider, d.login.link.Subject, have)
+	return err
+}
+
+// checkUnique refuses the values of d.unique that another user than id has.
+func (s *session) checkUnique(ctx context.Context, tx *sql.Tx, d *Draft, id string) error {
+	for _, column := range d.unique {
+		for _, v := range d.values {
+			if !d.same(v.Column, column) || v.Value == nil || v.Value == "" {
+				continue
+			}
+			other, err := s.otherWith(ctx, tx, []Value{v}, id)
+			if err != nil {
+				return err
+			}
+			if other != "" {
+				return fmt.Errorf("the %s %v is that of the user %s", column, v.Value, other)
+			}
 		}
 	}
 	return nil
+}
+
+// otherWith returns the ID of a user other than id whose row has values, empty
+// when there is none.
+func (s *session) otherWith(ctx context.Context, tx *sql.Tx, values []Value, id string) (string, error) {
+	st := s.statement("SELECT * FROM " + s.table(s.app.Users) + " WHERE ")
+	if err := st.list(s.app.Users, values, " AND "); err != nil {
+		return "", err
+	}
+	rows, err := s.query(ctx, tx, st)
+	if err != nil {
+		return "", err
+	}
+	for _, row := range rows {
+		if have := row.Get(s.idColumn().name); have != id {
+			return have, nil
+		}
+	}
+	return "", nil
+}
+
+// normalize renders an identifier the way the key column stores it.
+func (t *Target) normalize(identifier string) string {
+	if t.app.Normalize == nil {
+		return identifier
+	}
+	return t.app.Normalize(identifier)
 }
 
 // chooseID returns the ID to create u with, empty when the database numbers
@@ -926,11 +977,7 @@ func (t *Target) Verify(ctx context.Context, r *cmf.Reader) (connector.DiffRepor
 		var err error
 		if l.TargetID == "" && l.Identifier != "" {
 			name, _ := t.app.Key(u)
-			identifier := l.Identifier
-			if t.app.Normalize != nil {
-				identifier = t.app.Normalize(identifier)
-			}
-			row, err = s.find(ctx, s.conn, name, identifier)
+			row, err = s.find(ctx, s.conn, name, t.normalize(l.Identifier))
 		} else {
 			if _, value := t.app.Key(u); value == "" && l.TargetID == "" {
 				return reconcile.Found{NoIdentifier: true}, nil
@@ -945,7 +992,7 @@ func (t *Target) Verify(ctx context.Context, r *cmf.Reader) (connector.DiffRepor
 		}
 		a := t.app.Read(row)
 		f := reconcile.Found{Record: map[string]any{
-			"id": row.Get(t.app.id()), "email": a.Email, "username": a.Username, "blocked": a.Blocked,
+			colID: row.Get(t.app.id()), colEmail: a.Email, colUsername: a.Username, "blocked": a.Blocked,
 		}}
 		if a.Blocked != u.Blocked {
 			f.Drift = append(f.Drift, "blocked")

@@ -61,6 +61,7 @@ type Draft struct {
 	reset           bool
 	verified        []verifiedColumn
 	login           *loginColumns
+	unique          []string
 }
 
 // verifiedColumn records that the contact another column holds is verified.
@@ -275,6 +276,17 @@ func (d *Draft) SetBlocked(blocked any, columns ...string) error {
 	return nil
 }
 
+// SetActive records whether the user can sign in, in a column that tells in
+// one way or the other. As with SetBlocked, whoever the application itself
+// blocked stays so.
+func (d *Draft) SetActive(column string, active, blocked any) {
+	if d.User.Blocked {
+		d.Set(column, blocked)
+		return
+	}
+	d.SetNew(column, active)
+}
+
 // Relate adds a row of another table.
 func (d *Draft) Relate(r Related) { d.related = append(d.related, r) }
 
@@ -308,6 +320,29 @@ func firstEmail(u cmf.User) string {
 func lowerEmail(u cmf.User) string { return lowerIdentifier(firstEmail(u)) }
 
 func lowerIdentifier(v string) string { return strings.ToLower(strings.TrimSpace(v)) }
+
+// login is what u signs in with where that is one name: their username, else
+// their email, or the other way around when the mapping prefers the email.
+func login(u cmf.User) string {
+	if u.Username == "" || (u.Login == cmf.IdentifierEmail && len(u.Emails) > 0) {
+		return firstEmail(u)
+	}
+	return u.Username
+}
+
+// SetText is Set for a column that is empty, not NULL, when the user has
+// nothing for it. A user the application already has keeps what they have.
+func (d *Draft) SetText(column, v string) {
+	if v == "" {
+		d.SetNew(column, "")
+		return
+	}
+	d.Set(column, v)
+}
+
+// Unique refuses the user when another one of the application has the same
+// value in a column, which it lets happen but doesn't cope with.
+func (d *Draft) Unique(column string) { d.unique = append(d.unique, column) }
 
 // SetName gives a column the user's full name, or for a new user without one,
 // as the applications require it, whatever they are known by.

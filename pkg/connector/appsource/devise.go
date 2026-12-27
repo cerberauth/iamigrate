@@ -19,7 +19,7 @@ func init() {
 		Name: "devise",
 		Query: func(d Dialect) string {
 			// The columns depend on the modules the application enables.
-			return "SELECT * FROM " + d.Table("users") + " ORDER BY " + colID
+			return "SELECT * FROM " + d.Table(tableUsers) + " ORDER BY " + colID
 		},
 		User: deviseUser,
 		WithSecret: func(a *Account, _ string) {
@@ -29,7 +29,7 @@ func init() {
 		},
 	})
 	RegisterTarget(TargetApp{
-		Name: "devise", Users: "users",
+		Name: "devise", Users: tableUsers,
 		Capabilities: connector.Capabilities{
 			HashAlgorithms:     []cmf.Algorithm{cmf.AlgBcrypt},
 			PrimaryIdentifiers: []cmf.Identifier{cmf.IdentifierEmail},
@@ -54,10 +54,10 @@ func deviseFill(d *Draft) error {
 	d.Set(colEmail, lowerEmail(d.User))
 	d.SetPassword("encrypted_password")
 	d.SetVerified("confirmed_at", colEmail, verified, d.Now, nil)
-	d.SetOptional("username", orNull(d.User.Username))
-	d.SetName("name")
-	d.SetOptional("first_name", orNull(d.User.Profile.GivenName))
-	d.SetOptional("last_name", orNull(d.User.Profile.FamilyName))
+	d.SetOptional(colUsername, orNull(d.User.Username))
+	d.SetName(colName)
+	d.SetOptional(colFirstName, orNull(d.User.Profile.GivenName))
+	d.SetOptional(colLastName, orNull(d.User.Profile.FamilyName))
 	d.SetNew("created_at", d.Now)
 	d.SetOptional("updated_at", d.Now)
 	// Lockable's lock ends after unlock_in, counted from locked_at.
@@ -116,8 +116,8 @@ func bcryptHash(p cmf.Password, prefix string) (string, error) {
 
 func deviseUser(row Record, _ []Record) Account {
 	a := Account{
-		ID: row.Get(colID), Email: row.Get(colEmail), Username: row.Get("username"), Name: row.Get("name"),
-		GivenName: row.Get("first_name"), FamilyName: row.Get("last_name"),
+		ID: row.Get(colID), Email: row.Get(colEmail), Username: row.Get(colUsername), Name: row.Get(colName),
+		GivenName: row.Get(colFirstName), FamilyName: row.Get(colLastName),
 		// Lockable, and the usual soft deletions.
 		Blocked:         row.Get("locked_at") != "" || row.Get(colDeletedAt) != "" || row.Get("discarded_at") != "",
 		EmailUnverified: unconfirmed(row, "confirmed_at"),
