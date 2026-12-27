@@ -195,6 +195,9 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		if opts.Limit, err = intParam(p, paramExportLimit, 0); err != nil {
 			return nil, nil, err
 		}
+		if opts.Mapping, err = jobMapping(p); err != nil {
+			return nil, nil, err
+		}
 		return azureb2c.New(client), opts, nil
 	default:
 		return nil, nil, fmt.Errorf("unsupported source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", and \"azure-ad-b2c\")", name)

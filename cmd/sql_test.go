@@ -61,7 +61,7 @@ func TestExportSQLFlagErrors(t *testing.T) {
 		"no query":        {[]string{"--source", "sql", "--driver", "sqlite", "--dsn", db}, "--query is required"},
 		"missing file":    {[]string{"--source", "sql", "--driver", "sqlite", "--dsn", db, "--query", "@nope.sql"}, "--query:"},
 		"other source":    {[]string{"--source", "kratos", "--driver", "sqlite"}, "only apply to --source sql"},
-		"mapping for sql": {[]string{"--source", "kratos", "--mapping", "m.yaml"}, "--mapping only applies to --source flatfile and sql"},
+		"mapping for sql": {[]string{"--source", "kratos", "--mapping", "m.yaml"}, "--mapping only applies to --source flatfile, sql and azure-ad-b2c"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := runRootCmd(t, append([]string{"export", "--out", t.TempDir()}, c.args...)...)

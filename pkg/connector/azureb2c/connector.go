@@ -12,6 +12,7 @@ import (
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/mapping"
 	"github.com/cerberauth/iamigrate/pkg/progress"
 )
 
@@ -29,10 +30,13 @@ const (
 	signInFederated = "federated"
 )
 
-// keyFederatedIdentities is the app_metadata key holding the social or
-// enterprise identity providers a user signs in with, which CMF has no field
-// for.
-const keyFederatedIdentities = "federated_identities"
+var (
+	// emailSignIn matches emailAddress and the emailAddress1.. a tenant with
+	// several sign-in emails per user has.
+	emailSignIn = regexp.MustCompile(`^emailAddress\d*$`)
+	// phoneSignIn matches the phone sign-in types.
+	phoneSignIn = regexp.MustCompile(`^(?i:phone|phoneNumber|mobilePhone)\d*$`)
+)
 
 // extensionAttribute matches the Graph name of a B2C custom attribute:
 // extension_<b2c-extensions-app client ID without hyphens>_<name>.
@@ -63,6 +67,35 @@ type ExportOptions struct {
 	// Limit caps the number of exported users, to try an export on a sample.
 	// Zero means no cap.
 	Limit int
+	// Mapping's identities say what the tenant's custom sign-in types are.
+	Mapping mapping.Mapping
+}
+
+// signInKind is what a local sign-in type signs in with, empty for one that
+// is neither standard nor in the mapping's identities.
+func signInKind(signInType string, m mapping.Mapping) cmf.Identifier {
+	switch {
+	case emailSignIn.MatchString(signInType):
+		return cmf.IdentifierEmail
+	case signInType == signInUsername:
+		return cmf.IdentifierUsername
+	case phoneSignIn.MatchString(signInType):
+		return cmf.IdentifierPhone
+	}
+	return cmf.Identifier(m.Identities[signInType])
+}
+
+// validateIdentities reports a mapping giving a sign-in type a kind CMF
+// doesn't have.
+func validateIdentities(m mapping.Mapping) error {
+	for signInType, kind := range m.Identities {
+		switch cmf.Identifier(kind) {
+		case cmf.IdentifierEmail, cmf.IdentifierUsername, cmf.IdentifierPhone:
+		default:
+			return fmt.Errorf("azure-ad-b2c: identities.%s: %q is not email, username, or phone", signInType, kind)
+		}
+	}
+	return nil
 }
 
 // Connector is the Azure AD B2C SourceConnector.
@@ -126,7 +159,7 @@ func (c *Client) usersURL(opts ExportOptions) string {
 // userFromGraph translates one Graph user into CMF. Graph never returns a
 // password hash, so Password is always nil. The second result is why the
 // user can't be exported, empty if it can.
-func userFromGraph(g graphUser, raw map[string]any, opts ExportOptions, sourceConnector string) (cmf.User, string) {
+func userFromGraph(g graphUser, raw map[string]any, opts ExportOptions, sourceConnector string) (cmf.User, []connector.DroppedIdentifier, string) {
 	u := cmf.User{
 		CMFVersion: cmf.Version,
 		SourceID:   g.ID,
@@ -151,30 +184,56 @@ func userFromGraph(g graphUser, raw map[string]any, opts ExportOptions, sourceCo
 		seen[key] = true
 		u.Emails = append(u.Emails, cmf.Contact{Value: v, Primary: len(u.Emails) == 0})
 	}
-	var federated []any
+	seenPhones := map[string]bool{}
+	addPhone := func(v string) {
+		if v == "" || seenPhones[v] {
+			return
+		}
+		seenPhones[v] = true
+		u.Phones = append(u.Phones, cmf.Contact{Value: v, Primary: len(u.Phones) == 0})
+	}
+	var dropped []connector.DroppedIdentifier
 	for _, id := range g.Identities {
-		switch id.SignInType {
-		case signInEmail:
-			addEmail(id.IssuerAssignedID)
-		case signInUsername:
-			if u.Username == "" {
-				u.Username = id.IssuerAssignedID
+		if id.SignInType == signInFederated {
+			if id.Issuer == "" || id.IssuerAssignedID == "" {
+				dropped = append(dropped, connector.DroppedIdentifier{SourceID: g.ID, Kind: signInFederated, Value: id.Issuer + id.IssuerAssignedID})
+				continue
 			}
-		case signInFederated:
-			federated = append(federated, map[string]any{"issuer": id.Issuer, "id": id.IssuerAssignedID})
+			u.LinkedIdentities = append(u.LinkedIdentities, cmf.LinkedIdentity{
+				Kind: cmf.LinkFederated, Provider: id.Issuer, Subject: id.IssuerAssignedID,
+			})
+			continue
+		}
+		if id.IssuerAssignedID == "" {
+			continue
+		}
+		switch signInKind(id.SignInType, opts.Mapping) {
+		case cmf.IdentifierEmail:
+			addEmail(id.IssuerAssignedID)
+		case cmf.IdentifierPhone:
+			addPhone(id.IssuerAssignedID)
+		case cmf.IdentifierUsername:
+			switch {
+			case u.Username == "":
+				u.Username = id.IssuerAssignedID
+			case u.Username != id.IssuerAssignedID:
+				// CMF has one username: a further one signs in to the same
+				// account, so it is a local identity of it.
+				u.LinkedIdentities = append(u.LinkedIdentities, cmf.LinkedIdentity{
+					Kind: cmf.LinkLocal, Username: id.IssuerAssignedID,
+				})
+			}
+		default:
+			dropped = append(dropped, connector.DroppedIdentifier{SourceID: g.ID, Kind: id.SignInType, Value: id.IssuerAssignedID})
 		}
 	}
+	// Contact addresses come after the ones the user signs in with.
 	addEmail(g.Mail)
 	for _, m := range g.OtherMails {
 		addEmail(m)
 	}
-	if g.MobilePhone != "" {
-		u.Phones = []cmf.Contact{{Value: g.MobilePhone, Primary: true}}
-	}
+	addPhone(g.MobilePhone)
 
-	if len(federated) > 0 {
-		u.AppMetadata = map[string]any{keyFederatedIdentities: federated}
-	}
 	for _, name := range opts.ExtensionAttributes {
 		v, ok := raw[name]
 		if !ok || v == nil {
@@ -187,9 +246,9 @@ func userFromGraph(g graphUser, raw map[string]any, opts ExportOptions, sourceCo
 	}
 
 	if len(u.Emails) == 0 && u.Username == "" && len(u.Phones) == 0 {
-		return u, "no email, username, or phone number"
+		return u, dropped, "no email, username, or phone number"
 	}
-	return u, ""
+	return u, dropped, ""
 }
 
 // Export streams every user of the B2C tenant into w as CMF users,
@@ -206,6 +265,9 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	}
 	if opts.Limit < 0 {
 		return manifest, fmt.Errorf("azure-ad-b2c: export limit must not be negative")
+	}
+	if err := validateIdentities(opts.Mapping); err != nil {
+		return manifest, err
 	}
 	bar := progress.FromContext(ctx)
 
@@ -240,7 +302,8 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 					return manifest, fmt.Errorf("azure-ad-b2c: decoding user %s: %w", g.ID, err)
 				}
 			}
-			u, skipReason := userFromGraph(g, attrs, opts, Name)
+			u, dropped, skipReason := userFromGraph(g, attrs, opts, Name)
+			manifest.DroppedIdentifiers = append(manifest.DroppedIdentifiers, dropped...)
 			if g.ID == "" {
 				skipReason = "no id"
 			}

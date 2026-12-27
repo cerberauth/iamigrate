@@ -307,6 +307,13 @@ returns password hashes, so users come out without a password and will have to
 reset it (see the [export guide](https://www.cerberauth.com/docs/iamigrate/guides/export/azure-ad-b2c/)). The app
 registration needs the `User.Read.All` application permission.
 
+Every local identity is kept: the sign-in emails (`emailAddress`, `emailAddress1`…) come first in `emails`, phone types in `phones`, the first `userName` is the `username`, and further ones and federated identities are [linked identities](#linked-identities). Say what your own sign-in types are in a `mapping.yaml` passed with `--mapping`; the others are left out and listed in the manifest's `dropped_identifiers`.
+
+```yaml
+identities:
+  employeeId: username
+```
+
 ```sh
 export AZURE_TENANT_ID=your-tenant.onmicrosoft.com
 export AZURE_CLIENT_ID=...
