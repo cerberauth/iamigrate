@@ -307,6 +307,7 @@ A password hashed in a way iamigrate can't carry is kept as non-portable, and it
 | `opencart` | bcrypt, Argon2, MD5 | salted SHA-1 of OpenCart 2 and 3 |
 | `medusa` (customers with an account, their other providers linked; PostgreSQL) | none | its scrypt-kdf hashes |
 | `xenforo` (2, connected accounts linked) | bcrypt and Argon2 (`XF:Core12`) | XenForo 1.0/1.1 and imported hashes |
+| `mybb` | none | `md5(md5(salt) + md5(password))` |
 
 ## Migrating from an LDAP directory
 
