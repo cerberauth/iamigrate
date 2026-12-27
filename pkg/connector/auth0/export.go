@@ -43,6 +43,7 @@ var ExportFields = []string{
 	keyGivenName, keyFamilyName, keyName, keyNickname, keyPicture,
 	"blocked",
 	keyAppMetadata, keyUserMetadata,
+	keyIdentities,
 }
 
 // ExportOptions configures reading users out of an Auth0 tenant as a source.
@@ -111,6 +112,8 @@ type exportUser struct {
 	Blocked       bool           `json:"blocked"`
 	AppMetadata   map[string]any `json:"app_metadata"`
 	UserMetadata  map[string]any `json:"user_metadata"`
+	// Identities are the user's own identity, then the linked ones.
+	Identities []exportIdentity `json:"identities,omitempty"`
 }
 
 // userFromExport translates one exported user into CMF. Auth0 never
@@ -217,6 +220,8 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	}
 	defer body.Close()
 
+	withIdentities := slices.Contains(fields, keyIdentities)
+	limiter := &rateLimiter{}
 	bar := progress.FromContext(ctx)
 	records, err := exportrecord.New(ctx, opts.Mapping)
 	if err != nil {
@@ -235,6 +240,17 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 			bar.Add(1)
 			u := userFromExport(e, Name)
 			dir.apply(&u)
+			if withIdentities {
+				identities := e.Identities
+				if identities == nil || incomplete(identities) {
+					if identities, err = fetchIdentities(ctx, c.Client, limiter, e.UserID); err != nil {
+						return err
+					}
+				}
+				var dropped []connector.DroppedIdentifier
+				u.LinkedIdentities, dropped = linkedIdentities(e.UserID, identities)
+				manifest.DroppedIdentifiers = append(manifest.DroppedIdentifiers, dropped...)
+			}
 			if err := w.WriteUser(u); err != nil {
 				return fmt.Errorf("auth0: writing user %s: %w", u.SourceID, err)
 			}
