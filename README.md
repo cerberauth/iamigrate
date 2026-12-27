@@ -271,6 +271,8 @@ export AUTH0_TOKEN=...
 iamigrate export --source auth0 --fields email,email_verified,given_name,family_name --out ./export/
 ```
 
+`--with-organizations` also exports the tenant's organizations and roles, to `organizations.cmf.jsonl` and `roles.cmf.jsonl` next to the users file, and each user's memberships and global roles, so `import` recreates them on a target with organizations and roles. It needs the `read:organizations`, `read:organization_members`, `read:organization_member_roles`, `read:roles` and `read:role_members` scopes, and waits out the Management API's rate limits. A job takes `--export-organizations true`.
+
 ## Exporting from Azure AD B2C
 
 Azure AD B2C is a source only: `export --source azure-ad-b2c` pages through a

@@ -24,6 +24,8 @@ type Connector struct {
 	// username/identifier rules to a specific database connection's
 	// configuration; see LoadConnectionConfig and --connection-config.
 	ConnectionConfig *ConnectionConfig
+	// dir is the organizations and roles the last Export read, if asked to.
+	dir *connector.Directory
 }
 
 // New returns an Auth0 target connector using client.
@@ -35,6 +37,10 @@ func New(client *Client) *Connector {
 const Name = "auth0"
 
 func (*Connector) Name() string { return Name }
+
+// Directory returns the organizations and roles the last Export read, nil
+// when it wasn't asked for them (ExportOptions.Organizations).
+func (c *Connector) Directory() *connector.Directory { return c.dir }
 
 // Capabilities declares Auth0's bulk-import support: all 11
 // custom_password_hash algorithms, but only totp/sms/email MFA factors
