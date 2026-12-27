@@ -47,12 +47,17 @@ type ExportOptions struct {
 	// the project returned it, keyed by its localId, before it is mapped.
 	// passwordHash and salt are not sent to the handler.
 	Mapping mapping.Mapping
+	// Organizations also exports the Identity Platform tenants as
+	// organizations (see Connector.Directory), with their users.
+	Organizations bool
 }
 
 // Connector is the Firebase Authentication SourceConnector and
 // TargetConnector.
 type Connector struct {
 	Client *Client
+	// dir is the organizations the last Export read, if asked to.
+	dir *connector.Directory
 }
 
 // New returns a Firebase connector using client.
@@ -64,6 +69,10 @@ func New(client *Client) *Connector {
 const Name = "firebase"
 
 func (*Connector) Name() string { return Name }
+
+// Directory returns the tenants the last Export read, as organizations, nil
+// when it wasn't asked for them (ExportOptions.Organizations).
+func (c *Connector) Directory() *connector.Directory { return c.dir }
 
 // Capabilities declares Firebase's import support: bcrypt and scrypt
 // password hashes (its own modified scrypt as well as standard scrypt),
@@ -100,21 +109,66 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 			return manifest, err
 		}
 	}
-	bar := progress.FromContext(ctx)
 	records, err := exportrecord.New(ctx, opts.Mapping, "passwordHash", "salt")
 	if err != nil {
 		return manifest, err
 	}
 
+	c.dir = nil
+	var tenants []tenant
+	if opts.Organizations {
+		if tenants, err = c.Client.listTenants(ctx); err != nil {
+			return manifest, err
+		}
+		c.dir = &connector.Directory{Organizations: organizations(tenants)}
+	}
+
+	e := accountExport{client: c.Client, w: w, records: records, manifest: &manifest}
+	if err := e.run(ctx, "", opts.Scrypt); err != nil {
+		return manifest, err
+	}
+	for _, t := range tenants {
+		// A tenant hashes passwords with its own parameters, not the
+		// project's.
+		scrypt, err := t.scrypt()
+		if err != nil {
+			return manifest, fmt.Errorf("firebase: tenant %s: %w", t.id(), err)
+		}
+		if err := e.run(ctx, t.id(), scrypt); err != nil {
+			return manifest, err
+		}
+	}
+	return manifest, nil
+}
+
+// accountExport writes accounts, the project's or a tenant's, as CMF users.
+type accountExport struct {
+	client   *Client
+	w        *cmf.Writer
+	records  *exportrecord.Filter
+	manifest *connector.Manifest
+}
+
+// run exports the accounts of the tenant tenantID, or of the project itself
+// when it is empty. A tenant's user is a member of it, and its source ID is
+// "<tenant>:<localId>", as two tenants may hold the same localId.
+func (e accountExport) run(ctx context.Context, tenantID string, scrypt *iamhash.FirebaseScryptConfig) error {
+	bar := progress.FromContext(ctx)
+	sourceID := func(a account) string {
+		if tenantID == "" {
+			return a.LocalID
+		}
+		return tenantID + ":" + a.LocalID
+	}
 	pageToken := ""
 	for {
 		select {
 		case <-ctx.Done():
-			return manifest, ctx.Err()
+			return ctx.Err()
 		default:
 		}
 
-		path := c.Client.projectPath(":batchGet") + "?maxResults=" + strconv.Itoa(exportPageSize)
+		path := e.client.tenantAccountsPath(tenantID, ":batchGet") + "?maxResults=" + strconv.Itoa(exportPageSize)
 		if pageToken != "" {
 			path += "&nextPageToken=" + url.QueryEscape(pageToken)
 		}
@@ -122,43 +176,47 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 			Users         []account `json:"users"`
 			NextPageToken string    `json:"nextPageToken"`
 		}
-		if err := c.Client.doJSON(ctx, http.MethodGet, path, nil, &page); err != nil {
-			return manifest, fmt.Errorf("firebase: listing accounts: %w", err)
+		if err := e.client.doJSON(ctx, http.MethodGet, path, nil, &page); err != nil {
+			return fmt.Errorf("firebase: listing accounts: %w", err)
 		}
 
-		accounts, dropped, err := exportrecord.Apply(ctx, records, page.Users, func(a account) string { return a.LocalID })
+		accounts, dropped, err := exportrecord.Apply(ctx, e.records, page.Users, sourceID)
 		if err != nil {
-			return manifest, err
+			return err
 		}
-		manifest.SkippedRecords = append(manifest.SkippedRecords, dropped...)
+		e.manifest.SkippedRecords = append(e.manifest.SkippedRecords, dropped...)
 		bar.Add(len(dropped))
 
 		for _, a := range accounts {
 			bar.Add(1)
-			u, skipReason := userFromAccount(a, opts.Scrypt, Name)
+			u, skipReason := userFromAccount(a, scrypt, Name)
 			if skipReason != "" {
-				manifest.SkippedRecords = append(manifest.SkippedRecords, connector.SkippedRecord{
-					SourceID: a.LocalID, Reason: skipReason,
+				e.manifest.SkippedRecords = append(e.manifest.SkippedRecords, connector.SkippedRecord{
+					SourceID: sourceID(a), Reason: skipReason,
 				})
 				continue
 			}
-			if err := w.WriteUser(u); err != nil {
-				return manifest, fmt.Errorf("firebase: writing user %s: %w", u.SourceID, err)
+			u.SourceID = sourceID(a)
+			if tenantID != "" {
+				u.Memberships = []cmf.Membership{{Organization: tenantID}}
 			}
-			manifest.RecordCount++
+			if err := e.w.WriteUser(u); err != nil {
+				return fmt.Errorf("firebase: writing user %s: %w", u.SourceID, err)
+			}
+			e.manifest.RecordCount++
 			if u.Password != nil {
-				manifest.HashAlgorithmCounts[u.Password.Algorithm]++
+				e.manifest.HashAlgorithmCounts[u.Password.Algorithm]++
 			}
 			for _, f := range u.MFAFactors {
 				if !f.Portable {
-					manifest.NonPortableMFACounts[f.Type]++
+					e.manifest.NonPortableMFACounts[f.Type]++
 				}
 			}
 		}
 
 		pageToken = page.NextPageToken
 		if pageToken == "" {
-			return manifest, nil
+			return nil
 		}
 	}
 }

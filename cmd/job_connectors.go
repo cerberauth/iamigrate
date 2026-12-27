@@ -160,7 +160,7 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		if err != nil {
 			return nil, nil, err
 		}
-		return firebase.New(client), firebase.ExportOptions{Scrypt: scrypt, Mapping: m}, nil
+		return firebase.New(client), firebase.ExportOptions{Scrypt: scrypt, Mapping: m, Organizations: p[paramExportOrgs] == paramTrue}, nil
 	case auth0.Name:
 		client, err := (&auth0Flags{}).client()
 		if err != nil {
