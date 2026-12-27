@@ -31,6 +31,17 @@ var liveApps = map[string]struct {
 			encrypted_password varchar(255) NOT NULL DEFAULT '', confirmed_at datetime(6), locked_at datetime(6),
 			created_at datetime(6) NOT NULL, updated_at datetime(6) NOT NULL)`},
 	}},
+	"laravel": {[]string{"users"}, map[string][]string{
+		"postgres": {`CREATE TABLE users (id bigserial PRIMARY KEY, name varchar(255) NOT NULL, email varchar(255) NOT NULL UNIQUE,
+			email_verified_at timestamp(0), password varchar(255) NOT NULL, remember_token varchar(100), created_at timestamp(0),
+			updated_at timestamp(0), deleted_at timestamp(0))`},
+		"mysql": {`CREATE TABLE users (id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY, name varchar(255) NOT NULL,
+			email varchar(255) NOT NULL UNIQUE, email_verified_at timestamp NULL, password varchar(255) NOT NULL,
+			remember_token varchar(100), created_at timestamp NULL, updated_at timestamp NULL, deleted_at timestamp NULL)`},
+		"sqlserver": {`CREATE TABLE users (id bigint IDENTITY PRIMARY KEY, name nvarchar(255) NOT NULL, email nvarchar(255) NOT NULL UNIQUE,
+			email_verified_at datetime, password nvarchar(255) NOT NULL, remember_token nvarchar(100), created_at datetime,
+			updated_at datetime, deleted_at datetime)`},
+	}},
 }
 
 func testLiveTargets(t *testing.T, engine, driver, env string) {
