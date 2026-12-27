@@ -38,12 +38,12 @@ func mediawikiPassword(v string) *cmf.Password {
 		return nonPortable(cmf.AlgMD5, v)
 	}
 	switch typ, args := parts[1], parts[2:]; {
-	case typ == "pbkdf2" && len(args) == 5:
+	case typ == string(cmf.AlgPBKDF2) && len(args) == 5:
 		// digest:rounds:length:salt:hash
 		return modular("$pbkdf2-"+args[0]+"$i="+args[1]+"$"+args[3]+"$"+args[4], cmf.AlgPBKDF2)
-	case typ == "argon2" && len(args) == 1:
+	case typ == string(cmf.AlgArgon2) && len(args) == 1:
 		return modular(args[0], cmf.AlgArgon2)
-	case typ == "bcrypt" && len(args) == 1:
+	case typ == string(cmf.AlgBcrypt) && len(args) == 1:
 		// cost$salt$hash, the salt and hash of the usual $2y$ form.
 		if f := strings.Split(args[0], "$"); len(f) == 3 {
 			cost := f[0]
@@ -54,7 +54,7 @@ func mediawikiPassword(v string) *cmf.Password {
 		}
 	case typ == "A" && len(args) == 1:
 		return digest(cmf.AlgMD5, args[0], "", "")
-	case strings.HasPrefix(typ, "pbkdf2"):
+	case strings.HasPrefix(typ, string(cmf.AlgPBKDF2)):
 		return nonPortable(cmf.AlgPBKDF2, v)
 	}
 	return nonPortable(cmf.AlgMD5, v)
