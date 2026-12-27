@@ -70,6 +70,9 @@ type userRepresentation struct {
 	RealmRoles  []string            `json:"realmRoles,omitempty"`
 	ClientRoles map[string][]string `json:"clientRoles,omitempty"`
 	Groups      []string            `json:"groups,omitempty"`
+	// FederatedIdentities is read from a realm export; on import they are
+	// linked with a call of their own.
+	FederatedIdentities []federatedIdentity `json:"federatedIdentities,omitempty"`
 }
 
 type credentialRepresentation struct {
@@ -340,6 +343,8 @@ func userFromRepresentation(rep userRepresentation, sourceConnector string) (cmf
 			u.UserMetadata[k] = vs
 		}
 	}
+
+	u.LinkedIdentities = federatedIdentities(rep)
 
 	for _, cred := range rep.Credentials {
 		switch cred.Type {

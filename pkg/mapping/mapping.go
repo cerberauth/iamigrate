@@ -196,6 +196,9 @@ type Mapping struct {
 	Strategies    map[string]StrategyRef  `yaml:"strategies,omitempty"`
 	Metadata      []MetadataRoute         `yaml:"metadata,omitempty"`
 	Conflict      *Conflict               `yaml:"conflict,omitempty"`
+	// Providers names the target's identity provider for each of the source's
+	// federated identities, e.g. {google-oauth2: google}.
+	Providers map[string]string `yaml:"providers,omitempty"`
 }
 
 // Load reads and parses a mapping.yaml file from path.

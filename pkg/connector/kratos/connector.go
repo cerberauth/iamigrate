@@ -96,7 +96,7 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 		return manifest, err
 	}
 
-	path := "/admin/identities?per_page=" + strconv.Itoa(defaultPageSize) + "&include_credential=password"
+	path := "/admin/identities?per_page=" + strconv.Itoa(defaultPageSize) + "&include_credential=password&include_credential=" + credentialOIDC
 	for path != "" {
 		select {
 		case <-ctx.Done():
@@ -263,6 +263,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 		var sources []string
 		var bodies []any
 		var allFlags []userFlags
+		unmapped := map[string][]connector.PendingLink{}
 		for _, p := range batch {
 			bar.Add(1)
 			id, flags, err := buildIdentityWith(p.User, c.SchemaID, layout)
@@ -272,6 +273,9 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 				})
 				continue
 			}
+			links, pending := connector.FederatedLinks(p.User, m.Providers)
+			addFederated(&id, links)
+			unmapped[p.User.SourceID] = pending
 			applyFields(&id, layout.otherFields(p.Fields))
 			sources, bodies, allFlags = append(sources, p.User.SourceID), append(bodies, id), append(allFlags, flags)
 		}
@@ -308,6 +312,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 			}
 
 			report.Succeeded = append(report.Succeeded, source)
+			report.PendingLinks = append(report.PendingLinks, unmapped[source]...)
 			if created.ID != "" {
 				report.SetTargetID(source, created.ID)
 			}
