@@ -138,7 +138,7 @@ jobs:
         # The newest major and the oldest one still supported. Only the first
         # entry has a "renovate:" comment, so Renovate bumps it.
         include:
-          - version: 18-alpine # renovate: datasource=docker depName=postgres
+          - version: 19-alpine # renovate: datasource=docker depName=postgres
           - version: 14-alpine
     steps:
       - uses: actions/checkout@v7
