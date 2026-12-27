@@ -32,6 +32,7 @@ const maxUsernameLen = 255
 type IdentitySchema struct {
 	compiled    *jsonschema.Schema
 	identifiers []string
+	layout      traitLayout
 }
 
 // LoadIdentitySchema reads and compiles a Kratos identity schema JSON file
@@ -66,7 +67,14 @@ func LoadIdentitySchema(path string) (*IdentitySchema, error) {
 		return nil, fmt.Errorf("kratos: parsing identity schema %s: %w", path, err)
 	}
 
-	return &IdentitySchema{compiled: compiled, identifiers: identifierTraits(raw)}, nil
+	layout := parseLayout(raw)
+	identifiers := identifierTraits(raw)
+	for _, array := range []string{layout.emails, layout.phones} {
+		if array != "" {
+			identifiers = append(identifiers, array)
+		}
+	}
+	return &IdentitySchema{compiled: compiled, identifiers: identifiers, layout: layout}, nil
 }
 
 // validateTel is the JSON Schema "tel" format as Kratos checks it: a number
@@ -142,7 +150,7 @@ func (c *Connector) ValidateUser(u cmf.User) []connector.Problem {
 		return problems
 	}
 
-	traits := buildTraits(u)
+	traits := buildTraitsWith(u, c.IdentitySchema.layout)
 
 	doc := map[string]any{fieldTraits: traits}
 	b, err := json.Marshal(doc)
@@ -213,8 +221,15 @@ func usernameProblems(u cmf.User) []connector.Problem {
 // for at least one of names.
 func hasIdentifierTrait(traits map[string]any, names []string) bool {
 	for _, n := range names {
-		if s, ok := traits[n].(string); ok && s != "" {
-			return true
+		switch v := traits[n].(type) {
+		case string:
+			if v != "" {
+				return true
+			}
+		case []string:
+			if len(v) > 0 {
+				return true
+			}
 		}
 	}
 	return false

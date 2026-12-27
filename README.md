@@ -190,6 +190,8 @@ iamigrate diff kratos --in ./fixtures/users.cmf.jsonl.gz
 iamigrate rollback kratos --in ./fixtures/users.cmf.jsonl.gz --report ./fixtures/import-report.json
 ```
 
+When the identity schema marks the items of an array trait as password identifiers (Ory's "multiple emails" schema), `import kratos` writes every email, and every phone, into it, the primary one first, so each signs in with the same password, and `export --source kratos` reads them all back. The trait is found in the schema (`items` with `format: email` or `tel`), or named with `target_fields: [{cmf: emails, target: traits.<name>}]` in `mapping.yaml`.
+
 Kratos only supports importing pre-existing bcrypt and argon2id password
 hashes and totp/lookup_secret (recovery codes) MFA factors -- see
 `iamigrate validate --target kratos` to catch anything else before running

@@ -17,6 +17,11 @@ import (
 func TestImportAppliesTargetFields(t *testing.T) {
 	var created map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The identity schema is read before the import.
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&created))
 		created["id"] = "id-1"
 		_ = json.NewEncoder(w).Encode(created)

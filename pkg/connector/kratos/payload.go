@@ -33,6 +33,7 @@ type identity struct {
 	MetadataPublic      map[string]any          `json:"metadata_public,omitempty"`
 	MetadataAdmin       map[string]any          `json:"metadata_admin,omitempty"`
 	VerifiableAddresses []verifiableAddress     `json:"verifiable_addresses,omitempty"`
+	RecoveryAddresses   []recoveryAddress       `json:"recovery_addresses,omitempty"`
 	Credentials         map[string]identityCred `json:"credentials,omitempty"`
 }
 
@@ -40,6 +41,11 @@ type verifiableAddress struct {
 	Value    string `json:"value"`
 	Verified bool   `json:"verified"`
 	Via      string `json:"via"`
+}
+
+type recoveryAddress struct {
+	Value string `json:"value"`
+	Via   string `json:"via"`
 }
 
 type identityCred struct {

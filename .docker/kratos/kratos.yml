@@ -51,3 +51,5 @@ identity:
       url: file:///etc/config/kratos/identity.schema.json
     - id: identifiers
       url: file:///etc/config/kratos/identifiers.schema.json
+    - id: emails
+      url: file:///etc/config/kratos/emails.schema.json

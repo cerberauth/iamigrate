@@ -16,6 +16,11 @@ import (
 
 func TestImportRecordsTheGeneratedIdentityID(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The identity schema is read before the import.
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		var body map[string]any
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 		require.NotContains(t, body, "id", "Kratos rejects an id in a new identity")
