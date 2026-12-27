@@ -315,6 +315,9 @@ A password hashed in a way iamigrate can't carry is kept as non-portable, and it
 | `suitecrm` | unsalted MD5 | bcrypt over the password's MD5 |
 | `devise` | bcrypt | peppered hashes (give `config.pepper` as `--app-secret`) |
 | `laravel` | bcrypt, Argon2 | |
+| `spring-security` (`users` and `authorities` tables) | bcrypt, Argon2, scrypt, PBKDF2, message digests, `{ldap}` | `{sha256}`; `{noop}` and other cleartext, never exported |
+| `aspnet-identity` (external logins linked) | PBKDF2 (both versions) | |
+| `django` (`auth_user`) | PBKDF2, Argon2, bcrypt, scrypt, MD5, SHA-1 | `bcrypt_sha256` |
 
 ## Migrating from an LDAP directory
 
