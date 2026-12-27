@@ -256,6 +256,8 @@ disposable Firebase Auth emulator for trying this locally is in
 [`.docker/firebase`](.docker/firebase); it stores imported password hashes
 but doesn't verify them, so checking that logins work needs a real project.
 
+With `--with-organizations`, `export --source firebase` also writes the Identity Platform tenants to `organizations.cmf.jsonl` and exports each tenant's users as members of it, their source ID `<tenant>:<localId>`. Each tenant hashes passwords with its own parameters, read from the tenant when the caller has `firebaseauth.configs.getHashConfig`; without it, its users' hashes are exported as non-portable. A job takes `--export-organizations true`.
+
 ## Migrating into AWS Cognito
 
 AWS Cognito is a destination only: it has no API that returns a password

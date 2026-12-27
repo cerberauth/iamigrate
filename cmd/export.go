@@ -124,7 +124,7 @@ func newExportCmd() *cobra.Command {
 			}
 
 			if withOrganizations && !slices.Contains(organizationSources, source) {
-				return fmt.Errorf("--with-organizations only applies to --source %s", strings.Join(organizationSources, " and "))
+				return fmt.Errorf("--with-organizations only applies to --source %s", strings.Join(organizationSources, ", "))
 			}
 			a0Export.Organizations, kcExport.Organizations = withOrganizations, withOrganizations
 			if source != keycloak.Name && (kcExport.GroupsAsOrganizations || kcExport.ClientRoles) {
@@ -203,7 +203,7 @@ func newExportCmd() *cobra.Command {
 				kcExport.Path = in
 				src, opts = keycloak.New(nil), kcExport
 			case firebase.Name:
-				src, opts = firebase.New(fbClient), firebase.ExportOptions{Scrypt: fbScrypt}
+				src, opts = firebase.New(fbClient), firebase.ExportOptions{Scrypt: fbScrypt, Organizations: withOrganizations}
 			case auth0.Name:
 				src, opts = auth0.New(a0Client), a0Export
 			case azureb2c.Name:
@@ -291,7 +291,7 @@ func newExportCmd() *cobra.Command {
 	cmd.Flags().StringVar(&azExport.Filter, "filter", "", "OData $filter limiting the exported users, e.g. \"creationType eq 'LocalAccount'\" (default: every user; azure-ad-b2c source)")
 	cmd.Flags().StringVar(&a0Export.ConnectionID, "connection-id", "", "export only the users of this connection, e.g. con_xxx (default: every connection; auth0 source)")
 	cmd.Flags().StringSliceVar(&a0Export.Fields, "fields", nil, "export only these user attributes, comma-separated; user_id is always exported (default: all of "+strings.Join(auth0.ExportFields, ",")+"; auth0 source)")
-	cmd.Flags().BoolVar(&withOrganizations, "with-organizations", false, "also export organizations, roles and memberships, to organizations.cmf.jsonl, roles.cmf.jsonl and the users (auth0 and keycloak sources)")
+	cmd.Flags().BoolVar(&withOrganizations, "with-organizations", false, "also export organizations, roles and memberships, to organizations.cmf.jsonl, roles.cmf.jsonl and the users; Identity Platform tenants are the organizations of firebase (auth0, keycloak and firebase sources)")
 	cmd.Flags().BoolVar(&kcExport.GroupsAsOrganizations, "groups-as-organizations", false, "take the organizations from the realm's top-level groups instead of its organizations (keycloak source, with --with-organizations)")
 	cmd.Flags().BoolVar(&kcExport.ClientRoles, "client-roles", false, "also export the roles of the realm's own clients (keycloak source, with --with-organizations)")
 	cmd.Flags().IntVar(&a0Export.Limit, "limit", 0, "export at most this many users, to try an export on a sample (default: no limit; auth0 and azure-ad-b2c sources)")
@@ -341,7 +341,7 @@ var (
 	exportHashAlgorithm = argvio.NewCounter("export.hash-algorithm", argvio.Dims("source", "algorithm"))
 
 	// organizationSources are the sources --with-organizations applies to.
-	organizationSources = []string{auth0.Name, keycloak.Name}
+	organizationSources = []string{auth0.Name, keycloak.Name, firebase.Name}
 
 	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name}
 	hashAlgorithms = []string{
