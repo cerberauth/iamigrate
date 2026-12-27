@@ -40,7 +40,7 @@ func (f *sqlFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.rolesQuery, "roles-query", "", "SQL selecting the roles, or @file.sql, mapped by the roles section of --mapping (sql source)")
 	cmd.Flags().StringVar(&f.membershipsQuery, "memberships-query", "", "SQL selecting the memberships (user_id, organization, role), or @file.sql, joined into the users (sql source)")
 	cmd.Flags().StringVar(&f.tablePrefix, "table-prefix", "", "prefix of the application's table names, when not the one it installs with (application sources)")
-	cmd.Flags().StringVar(&f.appSecret, "app-secret", "", "the application's own secret its password hashes depend on, or a secret reference to it (or $"+envAppSecret+"; prestashop source: _COOKIE_KEY_)")
+	cmd.Flags().StringVar(&f.appSecret, "app-secret", "", "the application's own secret its password hashes depend on, or a secret reference to it (or $"+envAppSecret+"; prestashop source: _COOKIE_KEY_; devise source: config.pepper)")
 }
 
 // given reports whether any sql source flag is set.
