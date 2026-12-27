@@ -17,6 +17,7 @@ import (
 	_ "github.com/cerberauth/iamigrate/internal/jobs/azblobstore" // azblob:// job stores
 	_ "github.com/cerberauth/iamigrate/internal/jobs/gcsstore"    // gs:// job stores
 	_ "github.com/cerberauth/iamigrate/internal/jobs/s3store"     // s3:// job stores
+	"github.com/cerberauth/iamigrate/pkg/connector/appsource"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/cerberauth/iamigrate/pkg/progress"
 	"github.com/cerberauth/iamigrate/pkg/storage"
@@ -194,7 +195,7 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	}
 
 	fl := cmd.Flags()
-	fl.StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory|scim|sap-cdc (default: no export, start from the existing --users file)")
+	fl.StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory|scim|sap-cdc|"+strings.Join(appsource.Names(), "|")+" (default: no export, start from the existing --users file)")
 	fl.StringVar(&target, "target", "", "target connector name: auth0|kratos|keycloak|firebase|cognito|scim|sap-cdc")
 	fl.StringVar(&users, "users", "", "CMF users file: written by the export, read by the other steps (.gz is gzipped)")
 	fl.StringVar(&mappingPath, "mapping", "", "mapping.yaml path (optional)")
@@ -212,7 +213,7 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	strParam(paramOrganizations, "organizations", "organizations file, mapped by the organizations section of --source-mapping (flatfile source)")
 	strParam(paramRoles, "roles", "roles file, mapped by the roles section of --source-mapping (flatfile source)")
 	strParam(paramMemberships, "memberships", "memberships file (user_id, organization, role), joined into the users (flatfile source)")
-	strParam(paramDriver, "driver", "database engine (sql source)")
+	strParam(paramDriver, "driver", "database engine (sql and application sources)")
 	strParam(paramURL, "url", "directory URL, ldaps://host[:port] (ldap source; the bind password is read from $LDAP_BIND_PASSWORD), or SCIM base URL (scim)")
 	strParam(paramBaseDN, "base-dn", "DN users are searched under (ldap source)")
 	strParam(paramBindDN, "bind-dn", "DN to bind as (ldap source)")
@@ -226,8 +227,9 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	strParam(paramAPIKey, "api-key", "site API key (or $SAP_CDC_API_KEY; sap-cdc; the secret is read from $SAP_CDC_SECRET)")
 	strParam(paramDataCenter, "data-center", "site data center (or $SAP_CDC_DATA_CENTER; sap-cdc)")
 	strParam(paramUserKey, "user-key", "application userKey (or $SAP_CDC_USER_KEY; sap-cdc)")
-	strParam(paramDSNFile, "dsn-file", "file holding the database DSN; without it, $SQL_DSN is read when the export runs (sql source)")
-	strParam(paramQuery, "query", "SQL selecting the users, or @file.sql (sql source)")
+	strParam(paramDSNFile, "dsn-file", "file holding the database DSN; without it, $SQL_DSN is read when the export runs (sql and application sources)")
+	strParam(paramQuery, "query", "SQL selecting the users, or @file.sql (sql and application sources)")
+	strParam(paramTablePrefix, "table-prefix", "prefix of the application's table names (application sources)")
 	strParam(paramOrgsQuery, "organizations-query", "SQL selecting the organizations, or @file.sql (sql source)")
 	strParam(paramRolesQuery, "roles-query", "SQL selecting the roles, or @file.sql (sql source)")
 	strParam(paramMembersQuery, "memberships-query", "SQL selecting the memberships (user_id, organization, role), or @file.sql (sql source)")

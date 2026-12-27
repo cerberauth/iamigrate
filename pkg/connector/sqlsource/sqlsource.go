@@ -123,6 +123,20 @@ type ExportOptions struct {
 	Mapping mapping.Mapping
 	// HashHints are as for a flat file (see flatfile.ExportOptions).
 	HashHints map[string]cmf.Algorithm
+	// Provenance is the source connector the users are recorded as coming
+	// from (default sql).
+	Provenance string
+	// BinaryAsText reads binary columns as text, for a schema keeping text
+	// in them, and KeepNulls gives a NULL column an empty value rather than
+	// none, telling it apart from a column the query doesn't have.
+	BinaryAsText, KeepNulls bool
+	// RelatedQuery, when set, selects rows read whole before the users, in
+	// the same transaction, and handed to Adapt.
+	RelatedQuery string
+	// Adapt, when set, wraps the users query's rows before they are mapped.
+	Adapt func(users flatfile.RowReader, related []map[string]string) flatfile.RowReader
+	// Finish completes each user mapped (see flatfile.ExportOptions).
+	Finish func(u *cmf.User, row map[string]string)
 }
 
 // Connector is a SourceConnector over a SQL database.
@@ -179,6 +193,15 @@ func (c *Connector) export(ctx context.Context, w *cmf.Writer, e Engine, opts Ex
 	if err != nil {
 		return connector.Manifest{}, err
 	}
+	if opts.BinaryAsText {
+		e.Binary = nil
+	}
+	var related []map[string]string
+	if opts.RelatedQuery != "" {
+		if related, err = queryAll(ctx, tx, e, opts.RelatedQuery, opts.KeepNulls); err != nil {
+			return connector.Manifest{}, fmt.Errorf("sql: related rows query: %w", err)
+		}
+	}
 	rows, err := tx.QueryContext(ctx, opts.Query)
 	if err != nil {
 		return connector.Manifest{}, fmt.Errorf("sql: users query: %w", err)
@@ -188,8 +211,17 @@ func (c *Connector) export(ctx context.Context, w *cmf.Writer, e Engine, opts Ex
 	if err != nil {
 		return connector.Manifest{}, fmt.Errorf("sql: users query: %w", err)
 	}
-	return c.ff.ExportRows(ctx, w, rr, dir, flatfile.ExportOptions{
-		Mapping: opts.Mapping, HashHints: opts.HashHints, Provenance: Name,
+	rr.keepNulls = opts.KeepNulls
+	var users flatfile.RowReader = rr
+	if opts.Adapt != nil {
+		users = opts.Adapt(users, related)
+	}
+	provenance := opts.Provenance
+	if provenance == "" {
+		provenance = Name
+	}
+	return c.ff.ExportRows(ctx, w, users, dir, flatfile.ExportOptions{
+		Mapping: opts.Mapping, HashHints: opts.HashHints, Provenance: provenance, Finish: opts.Finish,
 	}, BatchSize)
 }
 
@@ -212,7 +244,7 @@ func readDirectory(ctx context.Context, tx *sql.Tx, e Engine, opts ExportOptions
 		if q.query == "" {
 			continue
 		}
-		all, err := queryAll(ctx, tx, e, q.query)
+		all, err := queryAll(ctx, tx, e, q.query, false)
 		if err != nil {
 			return nil, fmt.Errorf("sql: %s query: %w", q.name, err)
 		}
@@ -221,7 +253,7 @@ func readDirectory(ctx context.Context, tx *sql.Tx, e Engine, opts ExportOptions
 	return &d, nil
 }
 
-func queryAll(ctx context.Context, tx *sql.Tx, e Engine, query string) ([]map[string]string, error) {
+func queryAll(ctx context.Context, tx *sql.Tx, e Engine, query string, keepNulls bool) ([]map[string]string, error) {
 	rows, err := tx.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
@@ -231,6 +263,7 @@ func queryAll(ctx context.Context, tx *sql.Tx, e Engine, query string) ([]map[st
 	if err != nil {
 		return nil, err
 	}
+	rr.keepNulls = keepNulls
 	var out []map[string]string
 	for {
 		row, err := rr.Next()
@@ -252,6 +285,8 @@ type rowReader struct {
 	binary []bool
 	vals   []any
 	value  func(typeName string, v any) any
+
+	keepNulls bool
 }
 
 func newRowReader(rows *sql.Rows, e Engine) (*rowReader, error) {
@@ -296,7 +331,7 @@ func (r *rowReader) Next() (map[string]string, error) {
 		if r.value != nil {
 			v = r.value(r.types[i], v)
 		}
-		if s, ok := text(v, r.binary[i]); ok {
+		if s, ok := text(v, r.binary[i]); ok || r.keepNulls {
 			row[r.names[i]] = s
 		}
 	}

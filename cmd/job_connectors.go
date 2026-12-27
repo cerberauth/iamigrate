@@ -8,6 +8,7 @@ import (
 
 	"github.com/cerberauth/iamigrate/internal/jobs"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/connector/appsource"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/cerberauth/iamigrate/pkg/connector/azureb2c"
 	"github.com/cerberauth/iamigrate/pkg/connector/cognito"
@@ -52,6 +53,7 @@ const (
 	paramOrgsQuery        = "organizations_query"
 	paramRolesQuery       = "roles_query"
 	paramMembersQuery     = "memberships_query"
+	paramTablePrefix      = "table_prefix"
 	paramAdminURL         = "admin_url"
 	paramSchemaID         = "schema_id"
 	paramSchemaFile       = "schema_file"
@@ -253,8 +255,30 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		}
 		return azureb2c.New(client), opts, nil
 	default:
-		return nil, nil, fmt.Errorf("unsupported source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", \"activedirectory\", \"scim\", and \"sap-cdc\")", name)
+		if appsource.Has(name) {
+			return jobAppSource(name, p)
+		}
+		return nil, nil, fmt.Errorf("unsupported source %q (supports %s, \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", \"activedirectory\", \"scim\", and \"sap-cdc\")", name, quotedNames(appsource.Names()))
 	}
+}
+
+func jobAppSource(name string, p map[string]string) (connector.SourceConnector, connector.ExportOptions, error) {
+	flags := sqlFlags{driver: p[paramDriver], dsnFile: p[paramDSNFile], query: p[paramQuery]}
+	flags.tablePrefix, flags.tablePrefixSet = p[paramTablePrefix]
+	opts, err := flags.appOptions()
+	if err != nil {
+		return nil, nil, err
+	}
+	if path := p[paramSourceMapping]; path != "" {
+		if opts.Mapping, err = mapping.Load(path); err != nil {
+			return nil, nil, err
+		}
+	}
+	src, err := appsource.New(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	return src, opts, nil
 }
 
 func jobTarget(j *jobs.Job) (connector.TargetConnector, error) {

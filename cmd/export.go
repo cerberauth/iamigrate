@@ -8,11 +8,13 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/connector/appsource"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/cerberauth/iamigrate/pkg/connector/azureb2c"
 	"github.com/cerberauth/iamigrate/pkg/connector/firebase"
@@ -63,8 +65,8 @@ func newExportCmd() *cobra.Command {
 		Use:   "export",
 		Short: "Export identities from a source into CMF",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if source != flatfile.Name && source != sqlsource.Name && source != kratos.Name && source != keycloak.Name && source != firebase.Name && source != auth0.Name && source != azureb2c.Name && source != ldapsource.Name && source != ldapsource.ActiveDirectoryName && source != scim.Name && source != sapcdc.Name {
-				return fmt.Errorf("unsupported --source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", \"activedirectory\", \"scim\", and \"sap-cdc\"; use `iamigrate testdata generate` for the fixture source)", source)
+			if !appsource.Has(source) && source != flatfile.Name && source != sqlsource.Name && source != kratos.Name && source != keycloak.Name && source != firebase.Name && source != auth0.Name && source != azureb2c.Name && source != ldapsource.Name && source != ldapsource.ActiveDirectoryName && source != scim.Name && source != sapcdc.Name {
+				return fmt.Errorf("unsupported --source %q (supports %s, \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", \"activedirectory\", \"scim\", and \"sap-cdc\"; use `iamigrate testdata generate` for the fixture source)", source, quotedNames(appsource.Names()))
 			}
 			if (source == flatfile.Name || source == keycloak.Name) && in == "" {
 				return fmt.Errorf("--in is required for --source %s", source)
@@ -118,8 +120,16 @@ func newExportCmd() *cobra.Command {
 				// --query and --limit are shared with other sources.
 				cdcExport.Query, sqlOpts.query = sqlOpts.query, ""
 			}
-			if source != sqlsource.Name && sqlOpts.given() {
-				return fmt.Errorf("--driver, --dsn, --dsn-file and the --*query flags only apply to --source %s", sqlsource.Name)
+			sqlOpts.tablePrefixSet = cmd.Flags().Changed("table-prefix")
+			if source != sqlsource.Name && !appsource.Has(source) && sqlOpts.given() {
+				return fmt.Errorf("--driver, --dsn, --dsn-file, --table-prefix and the --*query flags only apply to --source %s", strings.Join(append([]string{sqlsource.Name}, appsource.Names()...), ", "))
+			}
+			var appExport appsource.ExportOptions
+			if appsource.Has(source) {
+				var err error
+				if appExport, err = sqlOpts.appOptions(); err != nil {
+					return err
+				}
 			}
 			var sqlExport sqlsource.ExportOptions
 			if source == sqlsource.Name {
@@ -275,13 +285,20 @@ func newExportCmd() *cobra.Command {
 			case sqlsource.Name:
 				sqlExport.Mapping = fileMapping
 				src, opts = sqlsource.New(), sqlExport
-			default:
+			case flatfile.Name:
 				src, opts = flatfile.New(), flatfile.ExportOptions{
 					Path: in, Format: flatfile.Format(format), Mapping: fileMapping,
 					Organizations: ffDirectory.organizations.file(format),
 					Roles:         ffDirectory.roles.file(format),
 					Memberships:   ffDirectory.memberships.file(format),
 				}
+			default:
+				appExport.Mapping = fileMapping
+				app, err := appsource.New(source)
+				if err != nil {
+					return err
+				}
+				src, opts = app, appExport
 			}
 			bar.Stage("exporting users", 0)
 			manifest, err = src.Export(ctx, w, opts)
@@ -354,11 +371,11 @@ func newExportCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory|scim|sap-cdc")
+	cmd.Flags().StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory|scim|sap-cdc|"+strings.Join(appsource.Names(), "|"))
 	_ = cmd.MarkFlagRequired("source")
 	cmd.Flags().StringVar(&in, "in", "", "input file path (flatfile source), or a kc.sh export realm file or directory (keycloak source)")
 	cmd.Flags().StringVar(&format, "format", "csv", "input format: csv|json (flatfile source)")
-	cmd.Flags().StringVar(&mapPath, "mapping", "", "mapping.yaml path renaming the file's, query's or directory's own columns into CMF fields, its export strategies (export.user, ids.target) and custom sign-in types (flatfile, sql, azure-ad-b2c, ldap and activedirectory sources)")
+	cmd.Flags().StringVar(&mapPath, "mapping", "", "mapping.yaml path renaming the file's, query's or directory's own columns into CMF fields, its export strategies (export.user, ids.target) and custom sign-in types (flatfile, sql, azure-ad-b2c, ldap, activedirectory and application sources)")
 	ffDirectory.register(cmd)
 	sqlOpts.register(cmd)
 	ldapOpts.register(cmd)
@@ -408,6 +425,15 @@ func (m *metadataKeys) sorted() (app, user []string) {
 	return sortedKeys(m.app), sortedKeys(m.user)
 }
 
+// quotedNames lists names as "a", "b", for an error message.
+func quotedNames(names []string) string {
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = strconv.Quote(n)
+	}
+	return strings.Join(quoted, ", ")
+}
+
 func sortedKeys(m map[string]bool) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -426,11 +452,11 @@ var (
 	exportHashAlgorithm = argvio.NewCounter("export.hash-algorithm", argvio.Dims("source", "algorithm"))
 
 	// mappingSources are the sources --mapping applies to.
-	mappingSources = []string{flatfile.Name, sqlsource.Name, azureb2c.Name, ldapsource.Name, ldapsource.ActiveDirectoryName}
+	mappingSources = append([]string{flatfile.Name, sqlsource.Name, azureb2c.Name, ldapsource.Name, ldapsource.ActiveDirectoryName}, appsource.Names()...)
 	// organizationSources are the sources --with-organizations applies to.
 	organizationSources = []string{auth0.Name, keycloak.Name, firebase.Name}
 
-	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name, ldapsource.Name, ldapsource.ActiveDirectoryName, scim.Name, sapcdc.Name}
+	exportSources  = append([]string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name, ldapsource.Name, ldapsource.ActiveDirectoryName, scim.Name, sapcdc.Name}, appsource.Names()...)
 	hashAlgorithms = []string{
 		string(cmf.AlgBcrypt), string(cmf.AlgScrypt), string(cmf.AlgPBKDF2), string(cmf.AlgArgon2),
 		string(cmf.AlgMD5), string(cmf.AlgSHA1), string(cmf.AlgSHA256), string(cmf.AlgSHA512),
