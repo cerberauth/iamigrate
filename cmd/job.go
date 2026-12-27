@@ -194,8 +194,8 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	}
 
 	fl := cmd.Flags()
-	fl.StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory|scim (default: no export, start from the existing --users file)")
-	fl.StringVar(&target, "target", "", "target connector name: auth0|kratos|keycloak|firebase|cognito|scim")
+	fl.StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory|scim|sap-cdc (default: no export, start from the existing --users file)")
+	fl.StringVar(&target, "target", "", "target connector name: auth0|kratos|keycloak|firebase|cognito|scim|sap-cdc")
 	fl.StringVar(&users, "users", "", "CMF users file: written by the export, read by the other steps (.gz is gzipped)")
 	fl.StringVar(&mappingPath, "mapping", "", "mapping.yaml path (optional)")
 	fl.BoolVar(&upsert, "upsert", false, "allow re-running the import against existing users")
@@ -223,6 +223,9 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	strParam(paramGroupBaseDN, "group-base-dn", "DN groups are searched under (ldap source)")
 	strParam(paramGroupFilter, "group-filter", "LDAP filter selecting the groups (ldap source)")
 	strParam(paramTokenURL, "token-url", "OAuth token endpoint (scim; credentials are read from $SCIM_TOKEN or $SCIM_CLIENT_ID and $SCIM_CLIENT_SECRET)")
+	strParam(paramAPIKey, "api-key", "site API key (or $SAP_CDC_API_KEY; sap-cdc; the secret is read from $SAP_CDC_SECRET)")
+	strParam(paramDataCenter, "data-center", "site data center (or $SAP_CDC_DATA_CENTER; sap-cdc)")
+	strParam(paramUserKey, "user-key", "application userKey (or $SAP_CDC_USER_KEY; sap-cdc)")
 	strParam(paramDSNFile, "dsn-file", "file holding the database DSN; without it, $SQL_DSN is read when the export runs (sql source)")
 	strParam(paramQuery, "query", "SQL selecting the users, or @file.sql (sql source)")
 	strParam(paramOrgsQuery, "organizations-query", "SQL selecting the organizations, or @file.sql (sql source)")

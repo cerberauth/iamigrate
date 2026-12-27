@@ -34,6 +34,7 @@ func newImportCmd() *cobra.Command {
 	cmd.AddCommand(newImportFirebaseCmd())
 	cmd.AddCommand(newImportCognitoCmd())
 	cmd.AddCommand(newImportSCIMCmd())
+	cmd.AddCommand(newImportSAPCDCCmd())
 	return cmd
 }
 

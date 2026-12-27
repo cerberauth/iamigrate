@@ -14,6 +14,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector/firebase"
 	"github.com/cerberauth/iamigrate/pkg/connector/keycloak"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
+	"github.com/cerberauth/iamigrate/pkg/connector/sapcdc"
 	"github.com/cerberauth/iamigrate/pkg/connector/scim"
 	"github.com/cerberauth/iamigrate/pkg/exportpass"
 	"github.com/cerberauth/iamigrate/pkg/hooks"
@@ -97,8 +98,10 @@ func offlineTarget(name string) (connector.TargetConnector, error) {
 		return &cognito.Connector{}, nil
 	case scim.Name:
 		return &scim.Connector{}, nil
+	case sapcdc.Name:
+		return &sapcdc.Connector{}, nil
 	}
-	return nil, fmt.Errorf("unsupported --target %q (supports \"auth0\", \"kratos\", \"keycloak\", \"firebase\", \"cognito\", and \"scim\")", name)
+	return nil, fmt.Errorf("unsupported --target %q (supports \"auth0\", \"kratos\", \"keycloak\", \"firebase\", \"cognito\", \"scim\", and \"sap-cdc\")", name)
 }
 
 // exportPass returns the export-side strategies of m (export.user,
