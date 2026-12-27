@@ -1,0 +1,23 @@
+# Disposable PostgreSQL for the gated live test of the sql source's postgres
+# driver (pkg/connector/sqlsource/postgres/live_test.go), which creates and
+# drops its own tables.
+#
+# Usage:
+#   docker compose -f .docker/postgres/docker-compose.yml up --wait
+#   POSTGRES_DSN='postgres://iamigrate:iamigrate@127.0.0.1:5432/iamigrate?sslmode=disable' \
+#     go test ./pkg/connector/sqlsource/postgres/... -run TestLivePostgres
+#   docker compose -f .docker/postgres/docker-compose.yml down -v
+services:
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-18-alpine} # renovate: datasource=docker depName=postgres
+    environment:
+      - POSTGRES_DB=iamigrate
+      - POSTGRES_USER=iamigrate
+      - POSTGRES_PASSWORD=iamigrate
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "iamigrate"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
