@@ -230,7 +230,7 @@ strategies:
   identity.secondary: {strategy: metadata}
 ```
 
-- `identifier`: keep them as logins. Only Ory Kratos can, with an identity schema marking the items of an array trait as password identifiers.
+- `identifier`: keep them as logins. Ory Kratos can, with an identity schema marking the items of an array trait as password identifiers; a SCIM provider is sent them all, and decides which sign in.
 - `metadata`: keep the primary ones as identifiers, and the others in `app_metadata.secondary_emails` and `secondary_phones`, which nobody can log in with.
 - `drop`: keep the primary ones only.
 
@@ -321,6 +321,23 @@ iamigrate export --source activedirectory --url ldaps://dc.corp.example.com --ba
 - `objectGUID` is the source ID; `mail` the email (`userPrincipalName` when there is none, else kept in `app_metadata.user_principal_name`), `sAMAccountName` the username. Disabled and locked out accounts are `blocked`.
 - Nested groups are followed: a user is in every group they belong to directly or through other groups (their primary group, such as Domain Users, apart).
 - The bind is a simple bind over LDAPS; Kerberos (GSSAPI) isn't supported yet.
+
+## Migrating with SCIM 2.0
+
+Many identity providers and CIAMs provision users over SCIM 2.0 (RFC 7643, RFC 7644), which `iamigrate` reads and writes:
+
+```sh
+export SCIM_TOKEN=...   # or --token-url with --client-id and --client-secret
+iamigrate export --source scim --url https://example.com/scim/v2 --groups-as organizations --out ./export/
+iamigrate import scim --url https://other.example.com/scim/v2 --in ./export/users.cmf.jsonl.gz
+iamigrate diff scim --url https://other.example.com/scim/v2 --in ./export/users.cmf.jsonl.gz
+```
+
+- SCIM never returns passwords, and takes no hash: exported users have none, `validate` reports the passwords of a file as non-portable, and `import` creates users without one and lists them in `requires_password_reset`.
+- Core and enterprise attributes map to CMF; the others, extensions included, are kept in `app_metadata`, and `externalId` as `app_metadata.external_id`. `active: false` is `blocked`. On import, only the enterprise attributes of `app_metadata` are sent: SCIM has no place for the others.
+- `--groups-as organizations|roles|none` says what groups become; nested groups aren't followed. On import, organizations and roles are both created as groups, their `externalId` telling them apart, and `--upsert` replaces users the provider has.
+
+Tested against [scimply](https://github.com/cerberauth/scimply).
 
 ## Migrating with Ory Kratos
 

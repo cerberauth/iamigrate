@@ -11,6 +11,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector/firebase"
 	"github.com/cerberauth/iamigrate/pkg/connector/keycloak"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
+	"github.com/cerberauth/iamigrate/pkg/connector/scim"
 	"github.com/cerberauth/iamigrate/pkg/hooks"
 	"github.com/cerberauth/iamigrate/pkg/ids"
 	"github.com/cerberauth/iamigrate/pkg/importprep"
@@ -70,8 +71,10 @@ func newValidateCmd() *cobra.Command {
 				tc = &firebase.Connector{}
 			case cognito.Name:
 				tc = &cognito.Connector{}
+			case scim.Name:
+				tc = &scim.Connector{}
 			default:
-				return fmt.Errorf("unsupported --target %q (supports \"auth0\", \"kratos\", \"keycloak\", \"firebase\", and \"cognito\")", target)
+				return fmt.Errorf("unsupported --target %q (supports \"auth0\", \"kratos\", \"keycloak\", \"firebase\", \"cognito\", and \"scim\")", target)
 			}
 			caps := tc.Capabilities()
 
@@ -180,7 +183,7 @@ func newValidateCmd() *cobra.Command {
 
 	cmd.Flags().StringVar(&in, "in", "", "CMF users.cmf.jsonl[.gz] path (gzip detected automatically)")
 	cmd.Flags().StringVar(&mappingPath, "mapping", "", "mapping.yaml path (optional)")
-	cmd.Flags().StringVar(&target, "target", "", "target connector name: auth0|kratos|keycloak|firebase|cognito")
+	cmd.Flags().StringVar(&target, "target", "", "target connector name: auth0|kratos|keycloak|firebase|cognito|scim")
 	cmd.Flags().StringVar(&schemaFile, "schema-file", "", "Kratos identity schema JSON path, to check traits against (only with --target kratos)")
 	cmd.Flags().StringVar(&connectionConfig, "connection-config", "", "Auth0 connection JSON path, to tighten username/identifier rules (only with --target auth0)")
 	addHooksFlag(cmd)
