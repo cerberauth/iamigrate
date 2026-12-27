@@ -28,6 +28,11 @@ func (c *Connector) DeleteUsers(ctx context.Context, users []connector.DeleteReq
 		}
 		outcomes[i].id = id
 		tasks[i] = func(ctx context.Context) (RateLimit, error) {
+			if !dryRun {
+				if err := unlinkAndDelete(ctx, c.Client, importUserID(id), req.User); err != nil {
+					return RateLimit{}, err
+				}
+			}
 			path := "/users/" + url.PathEscape(id)
 			var rl RateLimit
 			err := retryTransient(ctx, isTransient, func() error {

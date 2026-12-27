@@ -16,18 +16,26 @@ import (
 // import.
 func CheckUser(u cmf.User, caps connector.Capabilities) []connector.Problem {
 	var problems []connector.Problem
-	if u.Password != nil && !caps.NoPasswords && !caps.SupportsAlgorithm(u.Password.Algorithm) {
-		problems = append(problems, connector.Problem{
-			SourceID: u.SourceID, Field: "password.algorithm",
-			Rule: "unsupported by target", Value: string(u.Password.Algorithm),
-		})
-	}
-	for _, f := range u.MFAFactors {
-		if f.Portable && !caps.SupportsMFAType(f.Type) {
+	check := func(field string, password *cmf.Password, factors []cmf.MFAFactor) {
+		if password != nil && !caps.NoPasswords && !caps.SupportsAlgorithm(password.Algorithm) {
 			problems = append(problems, connector.Problem{
-				SourceID: u.SourceID, Field: "mfa_factors.type",
-				Rule: "unsupported by target", Value: string(f.Type),
+				SourceID: u.SourceID, Field: field + "password.algorithm",
+				Rule: "unsupported by target", Value: string(password.Algorithm),
 			})
+		}
+		for _, f := range factors {
+			if f.Portable && !caps.SupportsMFAType(f.Type) {
+				problems = append(problems, connector.Problem{
+					SourceID: u.SourceID, Field: field + "mfa_factors.type",
+					Rule: "unsupported by target", Value: string(f.Type),
+				})
+			}
+		}
+	}
+	check("", u.Password, u.MFAFactors)
+	if caps.SupportsLinkedIdentities {
+		for _, l := range u.LinkedIdentities {
+			check("linked_identities.", l.Password, l.MFAFactors)
 		}
 	}
 	return problems
