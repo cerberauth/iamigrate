@@ -80,10 +80,11 @@ func (c *Connector) Directory() *connector.Directory { return c.dir }
 // Firebase has no organizations/roles concept.
 func (*Connector) Capabilities() connector.Capabilities {
 	return connector.Capabilities{
-		HashAlgorithms: []cmf.Algorithm{cmf.AlgBcrypt, cmf.AlgScrypt},
-		MFATypes:       []cmf.MFAType{cmf.MFASMS},
-		SupportsOrgs:   false,
-		SupportsRoles:  false,
+		LoginIdentifiers: map[cmf.Identifier]int{cmf.IdentifierEmail: 1, cmf.IdentifierUsername: 0, cmf.IdentifierPhone: 1},
+		HashAlgorithms:   []cmf.Algorithm{cmf.AlgBcrypt, cmf.AlgScrypt},
+		MFATypes:         []cmf.MFAType{cmf.MFASMS},
+		SupportsOrgs:     false,
+		SupportsRoles:    false,
 		// The account's localId (uid).
 		SupportsCustomID: true,
 		// batchCreate's allowOverwrite.
@@ -256,6 +257,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 		return connector.ImportReport{}, err
 	}
 	tr := importprep.NewReader(ctx, r, applier)
+	tr.CountLogins(c.Capabilities().LoginIdentifiers)
 	var report connector.ImportReport
 	bar := progress.FromContext(ctx)
 
@@ -329,6 +331,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 		report.PendingLinks = append(report.PendingLinks, pending[id]...)
 	}
 	tr.Report(&report)
+	tr.ReportLogins(&report)
 	return report, nil
 }
 

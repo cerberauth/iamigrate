@@ -148,3 +148,27 @@ func TestImportedUsers(t *testing.T) {
 	require.Equal(t, []cmf.User{u}, importprep.Imported(u, mapping.Mapping{}, "kratos", connector.Capabilities{}))
 	require.Equal(t, []cmf.User{u}, importprep.Imported(u, linkedMapping(strategy.LinkedSplit), "auth0", connector.Capabilities{SupportsLinkedIdentities: true}))
 }
+
+// With identity.secondary set, it decides about the linked identities' emails
+// too, rather than identity.linked dropping them.
+func TestLinkedWithSecondary(t *testing.T) {
+	for how, c := range map[string]struct {
+		emails   []cmf.Contact
+		metadata map[string]any
+	}{
+		strategy.SecondaryIdentifier: {[]cmf.Contact{{Value: "a@example.com", Primary: true}, {Value: "old@example.com"}}, nil},
+		strategy.SecondaryMetadata:   {[]cmf.Contact{{Value: "a@example.com", Primary: true}}, map[string]any{"secondary_emails": []string{"old@example.com"}}},
+	} {
+		for _, linked := range []string{strategy.LinkedPrimaryPassword, strategy.Lazy} {
+			t.Run(how+" "+linked, func(t *testing.T) {
+				m := linkedMapping(linked)
+				m.Strategies[strategy.IdentitySecondary] = mapping.StrategyRef{Strategy: how}
+				users, report := prepareLinked(t, m, accountWithLinks())
+				require.Len(t, users, 1)
+				require.Equal(t, c.emails, users[0].Emails)
+				require.Equal(t, c.metadata, users[0].AppMetadata)
+				require.Equal(t, []connector.DroppedIdentifier{{SourceID: "u1", Kind: "username", Value: "countess"}}, report.DroppedIdentifiers)
+			})
+		}
+	}
+}

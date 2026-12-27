@@ -59,6 +59,8 @@ type Applier struct {
 	caps                   connector.Capabilities
 	lazyHashes, lazyLinked bool
 	verifiers              []connector.VerifierEntry
+	// secondaryDropped are the identifiers identity.secondary took away.
+	secondaryDropped []connector.DroppedIdentifier
 }
 
 // Option sets how an Applier is built.
@@ -96,7 +98,7 @@ func New(m mapping.Mapping, check func(path string) error, d *hooks.Dispatcher, 
 	for _, n := range importStrategies {
 		delegated = delegated || set.Delegated(n)
 	}
-	if len(m.TargetFields) == 0 && len(m.Metadata) == 0 && !delegated && !set.Configured(strategy.IdentityPrimary) && !set.Configured(strategy.IdentityLinked) && !lazyHashes(m) {
+	if len(m.TargetFields) == 0 && len(m.Metadata) == 0 && !delegated && !set.Configured(strategy.IdentityPrimary) && !set.Configured(strategy.IdentityLinked) && !set.Configured(strategy.IdentitySecondary) && !lazyHashes(m) {
 		return nil, nil
 	}
 	reg, err := transform.New(m, transform.ImportHook, d)
@@ -145,6 +147,9 @@ func Check(m mapping.Mapping, target connector.TargetConnector) error {
 		return err
 	}
 	if err := checkLazy(m, target); err != nil {
+		return err
+	}
+	if err := checkSecondary(m, target); err != nil {
 		return err
 	}
 	if err := checkPrimary(m, target); err != nil {
@@ -294,6 +299,10 @@ type Reader struct {
 	pos     int
 	err     error
 	skipped []connector.ImportError
+
+	// limits and uncarried are CountLogins'.
+	limits    map[cmf.Identifier]int
+	uncarried map[string][]connector.DroppedIdentifier
 }
 
 // NewReader returns a Reader over r applying a, which may be nil for no
@@ -308,6 +317,9 @@ func NewReader(ctx context.Context, r *cmf.Reader, a *Applier) *Reader {
 func (r *Reader) ReadUser() (cmf.User, []Field, error) {
 	if r.a == nil {
 		u, err := r.r.ReadUser()
+		if err == nil {
+			r.note(u)
+		}
 		return u, nil, err
 	}
 	if err := r.next(); err != nil {
@@ -315,6 +327,7 @@ func (r *Reader) ReadUser() (cmf.User, []Field, error) {
 	}
 	u, f := r.users[r.pos], r.fields[r.pos]
 	r.pos++
+	r.note(u)
 	return u, f, nil
 }
 
@@ -333,6 +346,7 @@ func (r *Reader) ReadBatch() ([]Prepared, error) {
 		if err != nil {
 			return nil, err
 		}
+		r.note(u)
 		return []Prepared{{User: u}}, nil
 	}
 	if err := r.next(); err != nil {
@@ -340,6 +354,7 @@ func (r *Reader) ReadBatch() ([]Prepared, error) {
 	}
 	out := make([]Prepared, 0, len(r.users)-r.pos)
 	for ; r.pos < len(r.users); r.pos++ {
+		r.note(r.users[r.pos])
 		out = append(out, Prepared{User: r.users[r.pos], Fields: r.fields[r.pos]})
 	}
 	return out, nil

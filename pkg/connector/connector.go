@@ -78,6 +78,9 @@ type Capabilities struct {
 	// user's primary one (the mapping's identity.primary strategy): the
 	// ones it carries as a login. Empty, the target has no such choice.
 	PrimaryIdentifiers []cmf.Identifier
+	// LoginIdentifiers is how many identifiers of each kind a user can log
+	// in with, AnyNumber for no limit, 0 for none.
+	LoginIdentifiers map[cmf.Identifier]int
 }
 
 // SupportsAlgorithm reports whether alg is in the capability set.
@@ -184,7 +187,8 @@ type ImportReport struct {
 	// LinkedPasswordResets are the passwords of linked identities the target
 	// couldn't keep: their users are in RequiresPasswordReset too.
 	LinkedPasswordResets []PendingReset `json:"linked_password_resets,omitempty"`
-	// DroppedIdentifiers are the ways users sign in the import left out.
+	// DroppedIdentifiers are the identifiers imported users can't log in
+	// with: left out, or kept somewhere other than a login.
 	DroppedIdentifiers []DroppedIdentifier `json:"dropped_identifiers,omitempty"`
 }
 

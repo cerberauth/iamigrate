@@ -99,7 +99,7 @@ func (a *Applier) lazy(users []cmf.User) ([]cmf.User, []connector.ImportError) {
 				}
 			}
 			var dropped []connector.DroppedIdentifier
-			u, _, dropped = MergeLinked(u)
+			u, _, dropped = MergeLinked(u, a.set.Configured(strategy.IdentitySecondary))
 			a.droppedIdentifiers = append(a.droppedIdentifiers, dropped...)
 		}
 		a.verifiers = append(a.verifiers, entry)
@@ -107,7 +107,7 @@ func (a *Applier) lazy(users []cmf.User) ([]cmf.User, []connector.ImportError) {
 		if a.caps.LazyMigration == connector.LazyOnSignIn {
 			if a.nativeLinking {
 				// There is no account yet to link them into.
-				_, _, dropped := MergeLinked(u)
+				_, _, dropped := MergeLinked(u, false)
 				a.droppedIdentifiers = append(a.droppedIdentifiers, dropped...)
 			}
 			skipped = append(skipped, connector.ImportError{

@@ -39,9 +39,10 @@ func (*Connector) Name() string { return Name }
 // to import, and updates a user it has with AdminUpdateUserAttributes.
 func (*Connector) Capabilities() connector.Capabilities {
 	return connector.Capabilities{
-		LazyMigration:  connector.LazyOnSignIn,
-		NoPasswords:    true,
-		SupportsUpsert: true,
+		LazyMigration:    connector.LazyOnSignIn,
+		NoPasswords:      true,
+		SupportsUpsert:   true,
+		LoginIdentifiers: map[cmf.Identifier]int{cmf.IdentifierEmail: 1, cmf.IdentifierUsername: 1, cmf.IdentifierPhone: 1},
 		// The user is created under one of the three; the others are
 		// attributes.
 		PrimaryIdentifiers: []cmf.Identifier{cmf.IdentifierEmail, cmf.IdentifierUsername, cmf.IdentifierPhone},
@@ -60,6 +61,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 		return connector.ImportReport{}, err
 	}
 	tr := importprep.NewReader(ctx, r, applier)
+	tr.CountLogins(c.Capabilities().LoginIdentifiers)
 	var report connector.ImportReport
 	bar := progress.FromContext(ctx)
 	if err := c.checkProviders(ctx, m.Providers); err != nil {
@@ -142,6 +144,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 	}
 
 	tr.Report(&report)
+	tr.ReportLogins(&report)
 	return report, nil
 }
 

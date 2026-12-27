@@ -20,24 +20,33 @@ import (
 
 // Strategy hook points configured under `strategies`.
 const (
-	ExportRecord     = "export.record"
-	IDSource         = "id.source"
-	HashDetect       = "hash.detect"
-	ExportUser       = "export.user"
-	ValidateUser     = "validate.user"
-	ValidateDedupKey = "validate.dedup_key"
-	ImportUser       = "import.user"
-	HashTranslate    = "hash.translate"
-	MFATranslate     = "mfa.translate"
-	ImportPayload    = "import.payload"
-	OrgResolve       = "org.resolve"
-	RoleResolve      = "role.resolve"
-	VerifyLookup     = "verify.lookup"
-	VerifyCompare    = "verify.compare"
-	IdentityPrimary  = "identity.primary"
-	MetadataPlace    = "metadata.place"
-	ImportConflict   = "import.conflict"
-	IdentityLinked   = "identity.linked"
+	ExportRecord      = "export.record"
+	IDSource          = "id.source"
+	HashDetect        = "hash.detect"
+	ExportUser        = "export.user"
+	ValidateUser      = "validate.user"
+	ValidateDedupKey  = "validate.dedup_key"
+	ImportUser        = "import.user"
+	HashTranslate     = "hash.translate"
+	MFATranslate      = "mfa.translate"
+	ImportPayload     = "import.payload"
+	OrgResolve        = "org.resolve"
+	RoleResolve       = "role.resolve"
+	VerifyLookup      = "verify.lookup"
+	VerifyCompare     = "verify.compare"
+	IdentityPrimary   = "identity.primary"
+	MetadataPlace     = "metadata.place"
+	ImportConflict    = "import.conflict"
+	IdentityLinked    = "identity.linked"
+	IdentitySecondary = "identity.secondary"
+)
+
+// Built-in alternatives of identity.secondary: what becomes of a user's
+// emails and phones beyond the first. It has no default.
+const (
+	SecondaryIdentifier = "identifier"
+	SecondaryMetadata   = "metadata"
+	SecondaryDrop       = "drop"
 )
 
 // Built-in alternatives of identity.linked: what becomes of a user's local
@@ -72,24 +81,25 @@ const (
 // configurable are the strategy points `strategies` accepts, with their
 // built-in alternatives.
 var configurable = map[string][]string{
-	ExportRecord:     nil,
-	IDSource:         nil,
-	HashDetect:       nil,
-	ExportUser:       nil,
-	ValidateUser:     nil,
-	ValidateDedupKey: nil,
-	ImportUser:       nil,
-	HashTranslate:    {Lazy},
-	MFATranslate:     nil,
-	ImportPayload:    nil,
-	OrgResolve:       nil,
-	RoleResolve:      nil,
-	VerifyLookup:     {LookupIdentifier, LookupTargetID},
-	VerifyCompare:    nil,
-	IdentityPrimary:  {PrimaryEmailFirst, PrimaryUsernameFirst, PrimaryPhoneFirst},
-	MetadataPlace:    nil,
-	ImportConflict:   nil,
-	IdentityLinked:   {LinkedPrimaryPassword, LinkedSplit, Lazy},
+	ExportRecord:      nil,
+	IDSource:          nil,
+	HashDetect:        nil,
+	ExportUser:        nil,
+	ValidateUser:      nil,
+	ValidateDedupKey:  nil,
+	ImportUser:        nil,
+	HashTranslate:     {Lazy},
+	MFATranslate:      nil,
+	ImportPayload:     nil,
+	OrgResolve:        nil,
+	RoleResolve:       nil,
+	VerifyLookup:      {LookupIdentifier, LookupTargetID},
+	VerifyCompare:     nil,
+	IdentityPrimary:   {PrimaryEmailFirst, PrimaryUsernameFirst, PrimaryPhoneFirst},
+	MetadataPlace:     nil,
+	ImportConflict:    nil,
+	IdentitySecondary: {SecondaryIdentifier, SecondaryMetadata, SecondaryDrop},
+	IdentityLinked:    {LinkedPrimaryPassword, LinkedSplit, Lazy},
 }
 
 // Check checks m's `strategies`, `metadata` and `conflict` sections
@@ -105,7 +115,7 @@ func Check(m mapping.Mapping) error {
 			return fmt.Errorf("mapping: strategies: unknown strategy %q", name)
 		}
 		switch {
-		case name == IdentityLinked && ref.Handler != "":
+		case (name == IdentityLinked || name == IdentitySecondary) && ref.Handler != "":
 			return fmt.Errorf("mapping: strategies: %s takes no handler", name)
 		case ref.Handler != "" && ref.Strategy != "":
 			return fmt.Errorf("mapping: strategies: %s: set either strategy or handler, not both", name)

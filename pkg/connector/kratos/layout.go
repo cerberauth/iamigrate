@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -103,6 +104,19 @@ func (l traitLayout) otherFields(fields []importprep.Field) []importprep.Field {
 			continue
 		}
 		out = append(out, f)
+	}
+	return out
+}
+
+// loginLimits are limits for a schema with layout l: one email or phone
+// without an array trait for them.
+func (l traitLayout) loginLimits(limits map[cmf.Identifier]int) map[cmf.Identifier]int {
+	out := maps.Clone(limits)
+	if l.emails == "" {
+		out[cmf.IdentifierEmail] = 1
+	}
+	if l.phones == "" {
+		out[cmf.IdentifierPhone] = 1
 	}
 	return out
 }

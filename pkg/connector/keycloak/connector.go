@@ -84,10 +84,11 @@ func (c *Connector) Directory() *connector.Directory { return c.dir }
 // imported secret. Organizations and roles aren't imported yet.
 func (*Connector) Capabilities() connector.Capabilities {
 	return connector.Capabilities{
-		HashAlgorithms: []cmf.Algorithm{cmf.AlgPBKDF2, cmf.AlgArgon2},
-		MFATypes:       []cmf.MFAType{cmf.MFATOTP},
-		SupportsOrgs:   false,
-		SupportsRoles:  false,
+		LoginIdentifiers: map[cmf.Identifier]int{cmf.IdentifierEmail: 1, cmf.IdentifierUsername: 1, cmf.IdentifierPhone: 0},
+		HashAlgorithms:   []cmf.Algorithm{cmf.AlgPBKDF2, cmf.AlgArgon2},
+		MFATypes:         []cmf.MFAType{cmf.MFATOTP},
+		SupportsOrgs:     false,
+		SupportsRoles:    false,
 		// A user it already has is updated through the Admin API, replaced
 		// or merged (see update).
 		SupportsUpsert: true,
@@ -122,6 +123,14 @@ var profileAttributes = []string{attrUsername, attrEmail, attrFirstName, attrLas
 // name must fit maxAttributeNameLen and mustn't shadow a profile field.
 func (*Connector) ValidateUser(u cmf.User) []connector.Problem {
 	var problems []connector.Problem
+	// Keycloak keeps a phone as an attribute: only one that is the username
+	// logs in.
+	if len(u.Phones) > 0 && (len(u.Emails) > 0 || u.Username != "") {
+		problems = append(problems, connector.Problem{
+			SourceID: u.SourceID, Field: "phones",
+			Rule: connector.NotALoginRule + "Keycloak stores a phone number as an attribute", Value: u.Phones[0].Value,
+		})
+	}
 	for _, md := range []struct {
 		field string
 		m     map[string]any
@@ -260,6 +269,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 		return connector.ImportReport{}, err
 	}
 	tr := importprep.NewReader(ctx, r, applier)
+	tr.CountLogins(c.Capabilities().LoginIdentifiers)
 	var report connector.ImportReport
 	bar := progress.FromContext(ctx)
 	if err := c.checkProviders(ctx, m.Providers); err != nil {
@@ -368,6 +378,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 	}
 
 	tr.Report(&report)
+	tr.ReportLogins(&report)
 	return report, nil
 }
 

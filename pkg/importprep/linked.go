@@ -85,7 +85,7 @@ func (a *Applier) linked(users []cmf.User) []cmf.User {
 	case strategy.LinkedPrimaryPassword, strategy.Lazy:
 		// With lazy, only the users with no linked password to check are left.
 		for i, u := range users {
-			merged, resets, dropped := MergeLinked(u)
+			merged, resets, dropped := MergeLinked(u, a.set.Configured(strategy.IdentitySecondary))
 			users[i] = merged
 			a.resets = append(a.resets, resets...)
 			a.droppedIdentifiers = append(a.droppedIdentifiers, dropped...)
@@ -110,7 +110,7 @@ func Imported(u cmf.User, m mapping.Mapping, target string, caps connector.Capab
 	}
 	switch m.Strategies[strategy.IdentityLinked].Strategy {
 	case strategy.LinkedPrimaryPassword, strategy.Lazy:
-		merged, _, _ := MergeLinked(u)
+		merged, _, _ := MergeLinked(u, m.Strategies[strategy.IdentitySecondary].Strategy != "")
 		return []cmf.User{merged}
 	case strategy.LinkedSplit:
 		return SplitLinked(u, target)
@@ -169,10 +169,11 @@ func HasLocalLinks(u cmf.User) bool {
 
 // MergeLinked is identity.linked's primary_password: u keeps its own
 // password, and takes over the identifiers of its local linked identities
-// that it has none of the kind of. Those it can't take are returned as
+// that it has none of the kind of, or, with all, every email and phone, for
+// identity.secondary to decide about. Those it can't take are returned as
 // dropped, and the identifier of each linked password, which stops working,
 // as to reset.
-func MergeLinked(u cmf.User) (cmf.User, []connector.PendingReset, []connector.DroppedIdentifier) {
+func MergeLinked(u cmf.User, all bool) (cmf.User, []connector.PendingReset, []connector.DroppedIdentifier) {
 	var resets []connector.PendingReset
 	var dropped []connector.DroppedIdentifier
 	var kept []cmf.LinkedIdentity
@@ -191,7 +192,10 @@ func MergeLinked(u cmf.User) (cmf.User, []connector.PendingReset, []connector.Dr
 			switch {
 			case len(u.Emails) == 0:
 				u.Emails = []cmf.Contact{e}
-			case !hasContact(u.Emails, e.Value):
+			case hasContact(u.Emails, e.Value):
+			case all:
+				u.Emails = appendSecondary(u.Emails, e)
+			default:
 				drop(cmf.IdentifierEmail, e.Value)
 			}
 		}
@@ -199,7 +203,10 @@ func MergeLinked(u cmf.User) (cmf.User, []connector.PendingReset, []connector.Dr
 			switch {
 			case len(u.Phones) == 0:
 				u.Phones = []cmf.Contact{p}
-			case !hasContact(u.Phones, p.Value):
+			case hasContact(u.Phones, p.Value):
+			case all:
+				u.Phones = appendSecondary(u.Phones, p)
+			default:
 				drop(cmf.IdentifierPhone, p.Value)
 			}
 		}
@@ -274,6 +281,13 @@ func identifierOf(l cmf.LinkedIdentity) string {
 		all = append(all, l.Username)
 	}
 	return strings.Join(all, ", ")
+}
+
+// appendSecondary returns cs, left as it is, followed by c as a contact that
+// isn't the primary one.
+func appendSecondary(cs []cmf.Contact, c cmf.Contact) []cmf.Contact {
+	c.Primary = false
+	return append(slices.Clip(cs), c)
 }
 
 func hasContact(cs []cmf.Contact, v string) bool {

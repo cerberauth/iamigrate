@@ -43,6 +43,10 @@ func (*Connector) ValidateUser(u cmf.User) []connector.Problem {
 		add(targetIDField(u), fmt.Sprintf("must be at most %d characters to be a Firebase uid", maxUIDLen), fmt.Sprintf("%d characters", n))
 	}
 
+	if u.Username != "" {
+		add("username", connector.NotALoginRule+"Firebase has no username", u.Username)
+	}
+
 	if len(u.Emails) == 0 && len(u.Phones) == 0 {
 		add("emails", "needs an email or a phone number, which Firebase signs users in with", "")
 	}

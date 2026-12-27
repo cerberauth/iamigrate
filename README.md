@@ -149,7 +149,7 @@ strategies:
   identity.linked: {strategy: primary_password}
 ```
 
-- `primary_password`: the account keeps its own password, and takes over the linked identity's username, email or phone where it has none. The others are listed in the report's `dropped_identifiers`, and the users whose linked password stops working in `requires_password_reset` and `linked_password_resets`.
+- `primary_password`: the account keeps its own password, and takes over the linked identity's username, email or phone where it has none. With [`identity.secondary`](#several-emails-and-phones) set, it takes over every email and phone, which that strategy then keeps as logins, moves or drops. The others are listed in the report's `dropped_identifiers`, and the users whose linked password stops working in `requires_password_reset` and `linked_password_resets`.
 - `split`: each linked identity is imported as a user of its own, with its password, a target ID derived from the account's, and `app_metadata.linked_to` naming the account, to merge them later. `rollback` with the import report deletes these users too.
 
 ### Keeping passwords a target can't import
@@ -162,6 +162,8 @@ strategies:
   hash.translate: {strategy: lazy}   # hash algorithms the target can't import
   identity.linked: {strategy: lazy}  # linked identities' own passwords
 ```
+
+To keep signing in with a linked identity's own email or phone, set `identity.secondary: {strategy: identifier}` too, on a target that can.
 
 `import` writes those accounts to `verifiers.jsonl` (`--verifiers`), which holds password hashes: keep it as secret as the users file, or `--encrypt` it. Serve it to the target's login hook over TLS:
 
@@ -217,6 +219,22 @@ iamigrate verifier serve --table ./export/verifiers.jsonl --migrated ./migrated.
   ```
 
 To retire the verifier, `iamigrate verifier pending --table ./export/verifiers.jsonl --migrated ./migrated.jsonl` lists the accounts that haven't signed in yet: have them reset their password, then remove the hook.
+
+## Several emails and phones
+
+Auth0, Cognito, Keycloak and Firebase log a user in with one email and one phone at most. When a user has more, `validate` asks what becomes of the others, with no default:
+
+```yaml
+# mapping.yaml
+strategies:
+  identity.secondary: {strategy: metadata}
+```
+
+- `identifier`: keep them as logins. Only Ory Kratos can, with an identity schema marking the items of an array trait as password identifiers.
+- `metadata`: keep the primary ones as identifiers, and the others in `app_metadata.secondary_emails` and `secondary_phones`, which nobody can log in with.
+- `drop`: keep the primary ones only.
+
+The import report's `dropped_identifiers` lists every identifier an imported user can't log in with: the ones moved or dropped, and those a target keeps elsewhere (a phone as a Keycloak attribute) or has no room for (a username on Firebase). `validate` flags the last two as well, unless the strategy is `metadata` or `drop`.
 
 ## Migrating from a flat file
 

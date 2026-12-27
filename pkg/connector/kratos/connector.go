@@ -17,6 +17,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/mapping"
 	"github.com/cerberauth/iamigrate/pkg/progress"
 	"github.com/cerberauth/iamigrate/pkg/reconcile"
+	"github.com/cerberauth/iamigrate/pkg/strategy"
 )
 
 // defaultPageSize is the number of identities requested per page during
@@ -67,11 +68,12 @@ func (*Connector) Name() string { return Name }
 // built-in organizations/roles concept.
 func (*Connector) Capabilities() connector.Capabilities {
 	return connector.Capabilities{
-		LazyMigration:  connector.LazyOnImport,
-		HashAlgorithms: []cmf.Algorithm{cmf.AlgBcrypt, cmf.AlgArgon2},
-		MFATypes:       []cmf.MFAType{cmf.MFATOTP, cmf.MFARecoveryCodes},
-		SupportsOrgs:   false,
-		SupportsRoles:  false,
+		LazyMigration:    connector.LazyOnImport,
+		HashAlgorithms:   []cmf.Algorithm{cmf.AlgBcrypt, cmf.AlgArgon2},
+		MFATypes:         []cmf.MFAType{cmf.MFATOTP, cmf.MFARecoveryCodes},
+		SupportsOrgs:     false,
+		SupportsRoles:    false,
+		LoginIdentifiers: map[cmf.Identifier]int{cmf.IdentifierEmail: connector.AnyNumber, cmf.IdentifierUsername: 1, cmf.IdentifierPhone: connector.AnyNumber},
 		// A user it already has is updated through the Admin API, replaced
 		// or merged (see update).
 		SupportsUpsert: true,
@@ -243,6 +245,11 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 	}
 	layout = layout.withTargetFields(m)
 	c.imported = layout
+	if m.Strategies[strategy.IdentitySecondary].Strategy == strategy.SecondaryIdentifier && layout.emails == "" && layout.phones == "" {
+		return report, fmt.Errorf("kratos: strategies.%s: %s needs an identity schema marking the items of an array trait as password identifiers; %q has none",
+			strategy.IdentitySecondary, strategy.SecondaryIdentifier, c.SchemaID)
+	}
+	tr.CountLogins(layout.loginLimits(c.Capabilities().LoginIdentifiers))
 
 	for {
 		select {
@@ -331,6 +338,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 	}
 
 	tr.Report(&report)
+	tr.ReportLogins(&report)
 	return report, nil
 }
 
