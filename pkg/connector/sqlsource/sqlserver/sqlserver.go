@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/cerberauth/iamigrate/pkg/connector/sqlsource"
@@ -32,7 +33,8 @@ func init() {
 			}
 			return false
 		},
-		Value: value,
+		Value:       value,
+		Placeholder: func(n int) string { return "@p" + strconv.Itoa(n) },
 	})
 }
 

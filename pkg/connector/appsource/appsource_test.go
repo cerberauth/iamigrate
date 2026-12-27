@@ -29,7 +29,8 @@ var testDriver = "sqlite"
 // DSN.
 var newDB = func(t *testing.T, statements ...string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "app.db")
+	// Nothing is to outlive a crash: don't wait for the disk.
+	path := filepath.Join(t.TempDir(), "app.db") + "?_pragma=synchronous(off)"
 	db, err := sql.Open("sqlite", path)
 	require.NoError(t, err)
 	defer db.Close()

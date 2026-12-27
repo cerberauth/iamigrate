@@ -73,7 +73,7 @@ func TestExportSQLFlagErrors(t *testing.T) {
 func TestDSNFile(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "dsn")
 	require.NoError(t, os.WriteFile(f, []byte("file:app.db\n"), 0o600))
-	dsn, err := resolveDSN("", f)
+	dsn, err := resolveDSN("", f, envSQLDSN)
 	require.NoError(t, err)
 	require.Equal(t, "file:app.db", dsn)
 }

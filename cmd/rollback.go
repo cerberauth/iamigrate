@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
+	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/connector/appsource"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
 	"github.com/cerberauth/iamigrate/pkg/importprep"
@@ -25,12 +28,15 @@ func newRollbackCmd() *cobra.Command {
 		Short: "Delete the users of a CMF file from a target",
 		Long: "Delete from a target the users of a CMF file, each one alone: by the ID the import gave it, " +
 			"else by looking it up by identifier. Nothing else is deleted. With --report, only the users " +
-			"that import created are.",
+			"that import created are; an application's database is only rolled back with it.",
 	}
 	addCryptoFlags(cmd)
 	cmd.AddCommand(newRollbackAuth0Cmd())
 	cmd.AddCommand(newRollbackKratosCmd())
 	cmd.AddCommand(newRollbackSAPCDCCmd())
+	for _, app := range appsource.TargetNames() {
+		cmd.AddCommand(newRollbackAppCmd(app))
+	}
 	return cmd
 }
 
@@ -170,6 +176,10 @@ func rollbackRequests(ctx context.Context, in string, importReport *connector.Im
 		for _, id := range importReport.Succeeded {
 			succeeded[id] = true
 		}
+		// These were there before the import, which only updated them.
+		for _, id := range slices.Concat(importReport.Upserted, importReport.Merged) {
+			delete(succeeded, id)
+		}
 	}
 	var reqs []connector.DeleteRequest
 	for {
@@ -180,21 +190,15 @@ func rollbackRequests(ctx context.Context, in string, importReport *connector.Im
 		if err != nil {
 			return nil, err
 		}
-		req := connector.DeleteRequest{User: u}
-		if importReport != nil {
-			if !succeeded[u.SourceID] {
-				continue
-			}
-			req.TargetID = importReport.TargetIDs[u.SourceID]
+		if importReport == nil {
+			reqs = append(reqs, connector.DeleteRequest{User: u})
+			continue
 		}
-		reqs = append(reqs, req)
-		// The users identity.linked split from this one, when the import
-		// report says they were imported.
-		if importReport != nil {
-			for _, s := range importprep.SplitSourceIDs(u, "") {
-				if succeeded[s.SourceID] {
-					reqs = append(reqs, connector.DeleteRequest{User: s, TargetID: importReport.TargetIDs[s.SourceID]})
-				}
+		// With the users identity.linked split from this one: the import may
+		// have created them for a user who was there before.
+		for _, u := range append([]cmf.User{u}, importprep.SplitSourceIDs(u, "")...) {
+			if succeeded[u.SourceID] {
+				reqs = append(reqs, connector.DeleteRequest{User: u, TargetID: importReport.TargetIDs[u.SourceID]})
 			}
 		}
 	}

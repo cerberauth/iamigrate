@@ -320,6 +320,37 @@ A password hashed in a way iamigrate can't carry is kept as non-portable, and it
 | `django` (`auth_user`) | PBKDF2, Argon2, bcrypt, scrypt, MD5, SHA-1 | `bcrypt_sha256` |
 | `authjs`, `authjs-prisma` (provider accounts linked) | Auth.js stores none | |
 
+## Migrating to an application's database
+
+Some of these applications are targets too: `import <app>` writes the users into the application's own tables, with SQL. `diff` and `validate --target` work as for the other targets; `rollback` needs the import's `--report`, and deletes only the users that import created.
+
+```sh
+export TARGET_SQL_DSN='postgres://user:password@db/app'
+iamigrate import devise --driver postgres --in ./export/users.cmf.jsonl.gz
+iamigrate diff devise --driver postgres --in ./export/users.cmf.jsonl.gz
+iamigrate rollback devise --driver postgres --in ./export/users.cmf.jsonl.gz --report ./export/import-report.json
+```
+
+- The DSN is read from `$TARGET_SQL_DSN`, not `$SQL_DSN`: an import never writes to the database an export just read. Try it on a copy of the database first.
+- Create the application's tables with its own migrations before the import. `--table users=members` (repeatable) and `--table-prefix` give the names of renamed ones.
+- Each user is written in a transaction of its own. One the application already has is reported as `USER_EXISTS`, or updated with `--upsert`.
+- `--upsert` replaces what the file has, the password included, and keeps the rest. It never unlocks, unbans or restores a user the application blocked or deleted, and doesn't mark an email verified while the user keeps a password the file doesn't have: whoever signed up with it may not own the email.
+- Each run writes its own report: keep them all to be able to roll back. An import that stops halfway leaves its users in, listed in `import-report.partial-<time>.json`; run it again to import the others.
+- When the users table has a text key, users keep their source ID; so do they with a UUID key if it is one. Otherwise they get a new ID, recorded in the report's `target_ids`. A source ID that is only a number never matches a user the application has.
+- A column the application added is set with `target_fields` in `mapping.yaml`, a required one included:
+
+  ```yaml
+  target_fields:
+    - {cmf: app_metadata.plan, target: columns.plan, default: free}
+  ```
+
+- Federated logins are linked for the providers named in the mapping's `providers`; the others are listed in `pending_links`. Metadata is only imported where the mapping sends it.
+- A blocked user fails to import when the application has no column to tell, rather than being able to sign in.
+
+| Target | Passwords carried | Notes |
+|---|---|---|
+| `devise` | bcrypt | `config.pepper` must not be set: hashes from elsewhere don't have it. `confirmed_at`, `locked_at`, `provider` and `uid` are set when the table has them. Index `provider, uid` before a large import that links logins |
+
 ## Migrating from an LDAP directory
 
 `export --source ldap` reads the users of OpenLDAP, 389 Directory Server and other LDAP directories, a page at a time:

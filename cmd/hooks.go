@@ -9,6 +9,7 @@ import (
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/connector/appsource"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/cerberauth/iamigrate/pkg/connector/cognito"
 	"github.com/cerberauth/iamigrate/pkg/connector/firebase"
@@ -101,7 +102,10 @@ func offlineTarget(name string) (connector.TargetConnector, error) {
 	case sapcdc.Name:
 		return &sapcdc.Connector{}, nil
 	}
-	return nil, fmt.Errorf("unsupported --target %q (supports \"auth0\", \"kratos\", \"keycloak\", \"firebase\", \"cognito\", \"scim\", and \"sap-cdc\")", name)
+	if appsource.HasTarget(name) {
+		return appsource.NewTarget(name, appsource.TargetOptions{})
+	}
+	return nil, fmt.Errorf("unsupported --target %q (supports %s, \"auth0\", \"kratos\", \"keycloak\", \"firebase\", \"cognito\", \"scim\", and \"sap-cdc\")", name, quotedNames(appsource.TargetNames()))
 }
 
 // exportPass returns the export-side strategies of m (export.user,

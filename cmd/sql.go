@@ -54,7 +54,7 @@ func (f sqlFlags) databaseOptions() (sqlsource.ExportOptions, error) {
 	if _, err := sqlsource.Lookup(f.driver); err != nil {
 		return sqlsource.ExportOptions{}, fmt.Errorf("--driver: %w", err)
 	}
-	dsn, err := resolveDSN(f.dsn, f.dsnFile)
+	dsn, err := resolveDSN(f.dsn, f.dsnFile, envSQLDSN)
 	if err != nil {
 		return sqlsource.ExportOptions{}, err
 	}
@@ -119,9 +119,9 @@ func (f sqlFlags) appOptions(app string) (appsource.ExportOptions, error) {
 	return opts, nil
 }
 
-// resolveDSN returns the DSN given by flag, else read from file, else from
-// $SQL_DSN.
-func resolveDSN(flag, file string) (string, error) {
+// resolveDSN returns the DSN given by flag, else read from file, else from the
+// environment variable env.
+func resolveDSN(flag, file, env string) (string, error) {
 	if flag != "" && file != "" {
 		return "", errors.New("--dsn and --dsn-file are mutually exclusive")
 	}
@@ -133,10 +133,10 @@ func resolveDSN(flag, file string) (string, error) {
 		flag = strings.TrimSpace(string(b))
 	}
 	if flag == "" {
-		flag = os.Getenv(envSQLDSN)
+		flag = os.Getenv(env)
 	}
 	if flag == "" {
-		return "", fmt.Errorf("a DSN is required: --dsn, --dsn-file or $%s", envSQLDSN)
+		return "", fmt.Errorf("a DSN is required: --dsn, --dsn-file or $%s", env)
 	}
 	// A DSN is a URL itself: only a reference of a registered scheme is
 	// resolved, whichever of the three it came from.

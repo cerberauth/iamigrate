@@ -153,6 +153,10 @@ jobs:
         run: go test ./pkg/connector/sqlsource/postgres/... -run TestLivePostgres -count=1 -v
         env:
           POSTGRES_DSN: postgres://iamigrate:iamigrate@127.0.0.1:5432/iamigrate?sslmode=disable
+      - name: Test the application targets
+        run: go test ./pkg/connector/appsource/... -run TestLiveTargetPostgres -count=1 -v
+        env:
+          POSTGRES_DSN: postgres://iamigrate:iamigrate@127.0.0.1:5432/iamigrate?sslmode=disable
       - name: PostgreSQL logs
         if: failure()
         run: docker compose -f .docker/postgres/docker-compose.yml logs
@@ -203,6 +207,10 @@ jobs:
         run: go test ./pkg/connector/sqlsource/mysql/... -run TestLiveMySQL -count=1 -v
         env:
           MYSQL_DSN: iamigrate:iamigrate@tcp(127.0.0.1:3306)/iamigrate
+      - name: Test the application targets
+        run: go test ./pkg/connector/appsource/... -run TestLiveTargetMySQL -count=1 -v
+        env:
+          MYSQL_DSN: iamigrate:iamigrate@tcp(127.0.0.1:3306)/iamigrate
       - name: Database logs
         if: failure()
         run: docker compose -f .docker/mysql/docker-compose.yml logs
@@ -251,6 +259,10 @@ jobs:
           SQLSERVER_VERSION: ${{ matrix.version }}
       - name: Test
         run: go test ./pkg/connector/sqlsource/sqlserver/... -run TestLiveSQLServer -count=1 -v
+        env:
+          SQLSERVER_DSN: sqlserver://sa:Iamigrate-Passw0rd@127.0.0.1:1433?encrypt=true&TrustServerCertificate=true
+      - name: Test the application targets
+        run: go test ./pkg/connector/appsource/... -run TestLiveTargetSQLServer -count=1 -v
         env:
           SQLSERVER_DSN: sqlserver://sa:Iamigrate-Passw0rd@127.0.0.1:1433?encrypt=true&TrustServerCertificate=true
       - name: SQL Server logs

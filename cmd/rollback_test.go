@@ -48,6 +48,34 @@ func TestRollbackRequestsKeepOnlyTheImportsSucceededUsers(t *testing.T) {
 	require.Empty(t, reqs[1].TargetID)
 }
 
+func TestRollbackRequestsLeaveOutUpdatedUsers(t *testing.T) {
+	local := func(id string) cmf.User {
+		return cmf.User{CMFVersion: cmf.Version, SourceID: id, LinkedIdentities: []cmf.LinkedIdentity{
+			{Kind: cmf.LinkLocal, SourceID: id + "-split", Emails: []cmf.Contact{{Value: id + "@example.com"}}},
+		}}
+	}
+	in := filepath.Join(t.TempDir(), "users.cmf.jsonl")
+	var buf bytes.Buffer
+	w := cmf.NewWriter(&buf)
+	for _, id := range []string{"created", "upserted", "merged"} {
+		require.NoError(t, w.WriteUser(local(id)))
+	}
+	require.NoError(t, w.Close())
+	require.NoError(t, os.WriteFile(in, buf.Bytes(), 0o600))
+
+	reqs, err := rollbackRequests(context.Background(), in, &connector.ImportReport{
+		Succeeded: []string{"created", "created-split", "upserted", "upserted-split", "merged", "merged-split"},
+		Upserted:  []string{"upserted"}, Merged: []string{"merged", "merged-split"},
+	})
+	require.NoError(t, err)
+	var ids []string
+	for _, r := range reqs {
+		ids = append(ids, r.User.SourceID)
+	}
+	// A user split from one who was there before is the import's own.
+	require.Equal(t, []string{"created", "created-split", "upserted-split"}, ids)
+}
+
 func TestAskConfirmationNeedsYes(t *testing.T) {
 	var out bytes.Buffer
 	require.NoError(t, askConfirmation(strings.NewReader("yes\n"), &out, 3, "kratos"))

@@ -28,43 +28,47 @@ import (
 // credentials are always read from the environment when a step runs (the
 // same variables the other commands fall back to).
 const (
-	paramInput            = "in"
-	paramFormat           = "format"
-	paramSourceMapping    = "source_mapping"
-	paramOrganizations    = "organizations"
-	paramRoles            = "roles"
-	paramMemberships      = "memberships"
-	paramDriver           = "driver"
-	paramURL              = "url"
-	paramBaseDN           = "base_dn"
-	paramBindDN           = "bind_dn"
-	paramStartTLS         = "starttls"
-	paramInsecure         = "insecure"
-	paramCAFile           = "ca_file"
-	paramGroupsAs         = "groups_as"
-	paramGroupBaseDN      = "group_base_dn"
-	paramGroupFilter      = "group_filter"
-	paramTokenURL         = "token_url"
-	paramAPIKey           = "api_key"
-	paramDataCenter       = "data_center"
-	paramUserKey          = "user_key"
-	paramDSNFile          = "dsn_file"
-	paramQuery            = "query"
-	paramOrgsQuery        = "organizations_query"
-	paramRolesQuery       = "roles_query"
-	paramMembersQuery     = "memberships_query"
-	paramTablePrefix      = "table_prefix"
-	paramAdminURL         = "admin_url"
-	paramSchemaID         = "schema_id"
-	paramSchemaFile       = "schema_file"
-	paramConnection       = "connection"
-	paramConnectionConfig = "connection_config"
-	paramExportConnection = "export_connection_id"
-	paramExportFields     = "export_fields"
-	paramExportLimit      = "export_limit"
-	paramExportOrgs       = "export_organizations"
-	paramGroupsAsOrgs     = "export_groups_as_organizations"
-	paramClientRoles      = "export_client_roles"
+	paramInput             = "in"
+	paramFormat            = "format"
+	paramSourceMapping     = "source_mapping"
+	paramOrganizations     = "organizations"
+	paramRoles             = "roles"
+	paramMemberships       = "memberships"
+	paramDriver            = "driver"
+	paramURL               = "url"
+	paramBaseDN            = "base_dn"
+	paramBindDN            = "bind_dn"
+	paramStartTLS          = "starttls"
+	paramInsecure          = "insecure"
+	paramCAFile            = "ca_file"
+	paramGroupsAs          = "groups_as"
+	paramGroupBaseDN       = "group_base_dn"
+	paramGroupFilter       = "group_filter"
+	paramTokenURL          = "token_url"
+	paramAPIKey            = "api_key"
+	paramDataCenter        = "data_center"
+	paramUserKey           = "user_key"
+	paramDSNFile           = "dsn_file"
+	paramQuery             = "query"
+	paramOrgsQuery         = "organizations_query"
+	paramRolesQuery        = "roles_query"
+	paramMembersQuery      = "memberships_query"
+	paramTablePrefix       = "table_prefix"
+	paramTargetDriver      = "target_driver"
+	paramTargetDSNFile     = "target_dsn_file"
+	paramTargetTablePrefix = "target_table_prefix"
+	paramTargetTables      = "target_tables"
+	paramAdminURL          = "admin_url"
+	paramSchemaID          = "schema_id"
+	paramSchemaFile        = "schema_file"
+	paramConnection        = "connection"
+	paramConnectionConfig  = "connection_config"
+	paramExportConnection  = "export_connection_id"
+	paramExportFields      = "export_fields"
+	paramExportLimit       = "export_limit"
+	paramExportOrgs        = "export_organizations"
+	paramGroupsAsOrgs      = "export_groups_as_organizations"
+	paramClientRoles       = "export_client_roles"
 	// paramTrue turns a boolean param on.
 	paramTrue           = "true"
 	paramHashRounds     = "hash_rounds"
@@ -346,7 +350,16 @@ func jobTarget(j *jobs.Job) (connector.TargetConnector, error) {
 	case "":
 		return nil, fmt.Errorf("param %q is required", jobs.ParamTarget)
 	default:
-		return nil, fmt.Errorf("unsupported target %q (supports \"auth0\", \"kratos\", \"keycloak\", \"firebase\", \"cognito\", \"scim\", and \"sap-cdc\")", name)
+		if appsource.HasTarget(name) {
+			tables, err := parseTables(p[paramTargetTables])
+			if err != nil {
+				return nil, err
+			}
+			return appTargetFlags{
+				driver: p[paramTargetDriver], dsnFile: p[paramTargetDSNFile], tablePrefix: p[paramTargetTablePrefix], tables: tables,
+			}.target(name)
+		}
+		return nil, fmt.Errorf("unsupported target %q (supports %s, \"auth0\", \"kratos\", \"keycloak\", \"firebase\", \"cognito\", \"scim\", and \"sap-cdc\")", name, quotedNames(appsource.TargetNames()))
 	}
 }
 
