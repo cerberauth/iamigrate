@@ -149,6 +149,11 @@ export SQL_DSN="file:./app.db?mode=ro"
 iamigrate export --source sql --driver sqlite --query "SELECT id, mail, pw FROM users" --mapping mapping.yaml --out ./export/
 ```
 
+The drivers are:
+
+- `sqlite`: a database file path or a `file:` URI.
+- `postgres`: a `postgres://` URL or a `key=value` connection string, whose `sslmode`, `sslrootcert`, `sslcert` and `sslkey` settings configure TLS. The export runs in a read-only, repeatable-read transaction, so it sees one snapshot of the database.
+
 Binary columns come through as bytes (read as hex), so hashes and salts stored as `BLOB` are described like a flat file's. An optional `--memberships-query` (`user_id`, `organization`, `role`) fills the users' memberships. See [Export users from a SQL database](https://www.cerberauth.com/docs/iamigrate/guides/export/sql/).
 
 ## Migrating with Ory Kratos

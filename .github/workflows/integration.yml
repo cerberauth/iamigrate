@@ -128,6 +128,37 @@ jobs:
         if: failure()
         run: docker compose -f .docker/firebase/docker-compose.yml logs
 
+  postgres:
+    name: SQL source (PostgreSQL ${{ matrix.version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The newest major and the oldest one still supported. Only the first
+        # entry has a "renovate:" comment, so Renovate bumps it.
+        include:
+          - version: 18-alpine # renovate: datasource=docker depName=postgres
+          - version: 14-alpine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start PostgreSQL
+        run: docker compose -f .docker/postgres/docker-compose.yml up --wait
+        env:
+          POSTGRES_VERSION: ${{ matrix.version }}
+      - name: Test
+        run: go test ./pkg/connector/sqlsource/postgres/... -run TestLivePostgres -count=1 -v
+        env:
+          POSTGRES_DSN: postgres://iamigrate:iamigrate@127.0.0.1:5432/iamigrate?sslmode=disable
+      - name: PostgreSQL logs
+        if: failure()
+        run: docker compose -f .docker/postgres/docker-compose.yml logs
+        env:
+          POSTGRES_VERSION: ${{ matrix.version }}
+
   cognito:
     name: Cognito (moto)
     runs-on: ubuntu-latest

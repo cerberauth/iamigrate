@@ -29,6 +29,7 @@ require (
 	github.com/cerberauth/x v0.0.0-20261107180155-4a52fa2eefe1
 	github.com/getargvio/argvio-go v0.7.0
 	github.com/googleapis/gax-go/v2 v2.27.1
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/nats-io/nats.go v1.56.0
 	github.com/nyaruka/phonenumbers/v2 v2.1.0
 	github.com/pkg/sftp v1.13.13
@@ -108,6 +109,9 @@ require (
 	github.com/googleapis/enterprise-certificate-proxy v0.3.26 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.33.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.0 // indirect
 	github.com/kr/fs v0.1.0 // indirect
