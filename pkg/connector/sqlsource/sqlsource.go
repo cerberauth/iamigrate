@@ -50,6 +50,21 @@ type Engine struct {
 	// Value, when set, converts a column's value, for the types the driver
 	// doesn't return as text, a number, a boolean, bytes or a time.
 	Value func(typeName string, v any) any
+	// Placeholder returns the engine's marker of a statement's nth argument,
+	// from 1. Unset, it is "?".
+	Placeholder func(n int) string
+}
+
+// Querier is what a query runs on: a connection or a transaction.
+type Querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// QueryAll runs query and returns its rows whole, as text: a NULL column is
+// empty, and a binary one is read as text.
+func (e Engine) QueryAll(ctx context.Context, q Querier, query string, args ...any) ([]map[string]string, error) {
+	e.Binary = nil
+	return queryAll(ctx, q, e, query, true, args...)
 }
 
 var (
@@ -168,7 +183,7 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 		return connector.Manifest{}, err
 	}
 	m, err := c.export(ctx, w, e, opts)
-	return m, redact(err, opts.DSN)
+	return m, Redact(err, opts.DSN)
 }
 
 func (c *Connector) export(ctx context.Context, w *cmf.Writer, e Engine, opts ExportOptions) (connector.Manifest, error) {
@@ -253,8 +268,8 @@ func readDirectory(ctx context.Context, tx *sql.Tx, e Engine, opts ExportOptions
 	return &d, nil
 }
 
-func queryAll(ctx context.Context, tx *sql.Tx, e Engine, query string, keepNulls bool) ([]map[string]string, error) {
-	rows, err := tx.QueryContext(ctx, query)
+func queryAll(ctx context.Context, q Querier, e Engine, query string, keepNulls bool, args ...any) ([]map[string]string, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -366,9 +381,9 @@ func text(v any, binary bool) (string, bool) {
 	}
 }
 
-// redact masks dsn, and the password it may carry, in err's message, as a
+// Redact masks dsn, and the password it may carry, in err's message, as a
 // driver error can quote what it was given.
-func redact(err error, dsn string) error {
+func Redact(err error, dsn string) error {
 	if err == nil || dsn == "" {
 		return err
 	}

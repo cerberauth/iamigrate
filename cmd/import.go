@@ -10,6 +10,7 @@ import (
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/connector/appsource"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/cerberauth/iamigrate/pkg/connector/cognito"
 	"github.com/cerberauth/iamigrate/pkg/connector/firebase"
@@ -35,6 +36,9 @@ func newImportCmd() *cobra.Command {
 	cmd.AddCommand(newImportCognitoCmd())
 	cmd.AddCommand(newImportSCIMCmd())
 	cmd.AddCommand(newImportSAPCDCCmd())
+	for _, app := range appsource.TargetNames() {
+		cmd.AddCommand(newImportAppCmd(app))
+	}
 	return cmd
 }
 

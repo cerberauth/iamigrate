@@ -7,6 +7,7 @@ import (
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
+	"github.com/cerberauth/iamigrate/pkg/connector/appsource"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/cerberauth/iamigrate/pkg/connector/cognito"
 	"github.com/cerberauth/iamigrate/pkg/connector/firebase"
@@ -29,6 +30,9 @@ func newDiffCmd() *cobra.Command {
 	cmd.AddCommand(newDiffCognitoCmd())
 	cmd.AddCommand(newDiffSCIMCmd())
 	cmd.AddCommand(newDiffSAPCDCCmd())
+	for _, app := range appsource.TargetNames() {
+		cmd.AddCommand(newDiffAppCmd(app))
+	}
 	return cmd
 }
 

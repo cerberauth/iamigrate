@@ -51,11 +51,11 @@ func TestUnknownSecretSchemeIsAnErrorListingTheRegisteredOnes(t *testing.T) {
 
 func TestSQLDSNReferenceIsResolvedAndURLsAreNot(t *testing.T) {
 	t.Setenv("IAMIGRATE_TEST_DSN_REF", "postgres://resolved/db")
-	dsn, err := resolveDSN("env://IAMIGRATE_TEST_DSN_REF", "")
+	dsn, err := resolveDSN("env://IAMIGRATE_TEST_DSN_REF", "", envSQLDSN)
 	require.NoError(t, err)
 	assert.Equal(t, "postgres://resolved/db", dsn)
 
-	dsn, err = resolveDSN("postgres://user:pw@host/db", "")
+	dsn, err = resolveDSN("postgres://user:pw@host/db", "", envSQLDSN)
 	require.NoError(t, err)
 	assert.Equal(t, "postgres://user:pw@host/db", dsn)
 }
