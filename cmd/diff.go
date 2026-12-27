@@ -27,6 +27,7 @@ func newDiffCmd() *cobra.Command {
 	cmd.AddCommand(newDiffKeycloakCmd())
 	cmd.AddCommand(newDiffFirebaseCmd())
 	cmd.AddCommand(newDiffCognitoCmd())
+	cmd.AddCommand(newDiffSCIMCmd())
 	return cmd
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector/keycloak"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
 	"github.com/cerberauth/iamigrate/pkg/connector/ldapsource"
+	"github.com/cerberauth/iamigrate/pkg/connector/scim"
 	"github.com/cerberauth/iamigrate/pkg/connector/sqlsource"
 	iamhash "github.com/cerberauth/iamigrate/pkg/hash"
 	"github.com/cerberauth/iamigrate/pkg/lifecycle"
@@ -52,14 +53,15 @@ func newExportCmd() *cobra.Command {
 		ffDirectory flatfileDirectoryFlags
 		sqlOpts     sqlFlags
 		ldapOpts    ldapFlags
+		scimOpts    scimFlags
 	)
 
 	cmd := &cobra.Command{
 		Use:   "export",
 		Short: "Export identities from a source into CMF",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if source != flatfile.Name && source != sqlsource.Name && source != kratos.Name && source != keycloak.Name && source != firebase.Name && source != auth0.Name && source != azureb2c.Name && source != ldapsource.Name && source != ldapsource.ActiveDirectoryName {
-				return fmt.Errorf("unsupported --source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", and \"activedirectory\"; use `iamigrate testdata generate` for the fixture source)", source)
+			if source != flatfile.Name && source != sqlsource.Name && source != kratos.Name && source != keycloak.Name && source != firebase.Name && source != auth0.Name && source != azureb2c.Name && source != ldapsource.Name && source != ldapsource.ActiveDirectoryName && source != scim.Name {
+				return fmt.Errorf("unsupported --source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", \"activedirectory\", and \"scim\"; use `iamigrate testdata generate` for the fixture source)", source)
 			}
 			if (source == flatfile.Name || source == keycloak.Name) && in == "" {
 				return fmt.Errorf("--in is required for --source %s", source)
@@ -69,7 +71,13 @@ func newExportCmd() *cobra.Command {
 			}
 
 			isDirectory := source == ldapsource.Name || source == ldapsource.ActiveDirectoryName
-			if !isDirectory && ldapOpts.given() {
+			// --url and --groups-as are the directory's and the SCIM
+			// provider's alike.
+			directoryOnly := ldapOpts
+			if source == scim.Name {
+				directoryOnly.url, directoryOnly.groupsAs = "", ""
+			}
+			if !isDirectory && directoryOnly.given() {
 				return fmt.Errorf("--url, --base-dn, --bind-dn, --groups-as and the other directory flags only apply to --source %s", ldapsource.Name)
 			}
 			var ldapExport ldapsource.ExportOptions
@@ -78,6 +86,22 @@ func newExportCmd() *cobra.Command {
 				if ldapExport, err = ldapOpts.options(azExport.Filter); err != nil {
 					return err
 				}
+			}
+			var scimClient *scim.Client
+			if source == scim.Name {
+				scimOpts.url, scimOpts.token = ldapOpts.url, a0Auth.token
+				scimOpts.clientID, scimOpts.clientSecret = a0Auth.clientID, a0Auth.clientSecret
+				var err error
+				if scimClient, err = scimOpts.client(); err != nil {
+					return err
+				}
+				switch ldapOpts.groupsAs {
+				case scim.GroupsAsOrganizations, scim.GroupsAsRoles, scim.GroupsAsNone:
+				default:
+					return fmt.Errorf("--groups-as is required for --source %s: organizations, roles or none", scim.Name)
+				}
+			} else if scimOpts.tokenURL != "" || len(scimOpts.scopes) > 0 {
+				return fmt.Errorf("--token-url and --scope only apply to --source %s", scim.Name)
 			}
 			if source != sqlsource.Name && sqlOpts.given() {
 				return fmt.Errorf("--driver, --dsn, --dsn-file and the --*query flags only apply to --source %s", sqlsource.Name)
@@ -228,6 +252,8 @@ func newExportCmd() *cobra.Command {
 			case ldapsource.ActiveDirectoryName:
 				ldapExport.Mapping = fileMapping
 				src, opts = ldapsource.NewActiveDirectory(), ldapExport
+			case scim.Name:
+				src, opts = scim.New(scimClient), scim.ExportOptions{GroupsAs: ldapOpts.groupsAs}
 			case sqlsource.Name:
 				sqlExport.Mapping = fileMapping
 				src, opts = sqlsource.New(), sqlExport
@@ -300,7 +326,7 @@ func newExportCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory")
+	cmd.Flags().StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory|scim")
 	_ = cmd.MarkFlagRequired("source")
 	cmd.Flags().StringVar(&in, "in", "", "input file path (flatfile source), or a kc.sh export realm file or directory (keycloak source)")
 	cmd.Flags().StringVar(&format, "format", "csv", "input format: csv|json (flatfile source)")
@@ -308,6 +334,8 @@ func newExportCmd() *cobra.Command {
 	ffDirectory.register(cmd)
 	sqlOpts.register(cmd)
 	ldapOpts.register(cmd)
+	cmd.Flags().StringVar(&scimOpts.tokenURL, "token-url", "", "OAuth token endpoint, with --client-id and --client-secret (scim source, or $SCIM_TOKEN_URL)")
+	cmd.Flags().StringSliceVar(&scimOpts.scopes, "scope", nil, "OAuth scopes to ask for, comma-separated (scim source)")
 	cmd.Flags().StringVar(&outDir, "out", "./export/", "output directory")
 	cmd.Flags().StringVar(&adminURL, "admin-url", "", "Kratos Admin API base URL (or $KRATOS_ADMIN_URL, kratos source)")
 	fbAuth.register(cmd)
@@ -372,7 +400,7 @@ var (
 	// organizationSources are the sources --with-organizations applies to.
 	organizationSources = []string{auth0.Name, keycloak.Name, firebase.Name}
 
-	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name, ldapsource.Name, ldapsource.ActiveDirectoryName}
+	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name, ldapsource.Name, ldapsource.ActiveDirectoryName, scim.Name}
 	hashAlgorithms = []string{
 		string(cmf.AlgBcrypt), string(cmf.AlgScrypt), string(cmf.AlgPBKDF2), string(cmf.AlgArgon2),
 		string(cmf.AlgMD5), string(cmf.AlgSHA1), string(cmf.AlgSHA256), string(cmf.AlgSHA512),

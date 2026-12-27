@@ -1,0 +1,11 @@
+server:
+  addr: ":8080"
+  base_path: "/scim/v2"
+
+auth:
+  type: bearer_token
+  token_env:
+    - SCIM_TOKEN
+
+store:
+  type: memory

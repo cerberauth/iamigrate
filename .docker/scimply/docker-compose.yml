@@ -1,0 +1,18 @@
+# Disposable scimply, an open-source SCIM 2.0 server, for the gated live test
+# of the scim connector (pkg/connector/scim/live_test.go).
+#
+# Usage:
+#   docker compose -f .docker/scimply/docker-compose.yml up --wait
+#   SCIM_URL=http://127.0.0.1:18080/scim/v2 SCIM_TOKEN=iamigrate-scim-token \
+#     go test ./pkg/connector/scim/... -run TestLiveSCIM
+#   docker compose -f .docker/scimply/docker-compose.yml down -v
+services:
+  scimply:
+    image: ghcr.io/cerberauth/scimply:${SCIMPLY_VERSION:-latest} # renovate: datasource=docker depName=ghcr.io/cerberauth/scimply
+    command: ["serve", "-c", "/etc/scimply/scimply.yaml", "--sqa-opt-out"]
+    environment:
+      - SCIM_TOKEN=iamigrate-scim-token
+    volumes:
+      - ./scimply.yaml:/etc/scimply/scimply.yaml:ro
+    ports:
+      - "127.0.0.1:18080:8080"

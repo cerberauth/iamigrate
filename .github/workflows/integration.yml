@@ -333,6 +333,26 @@ jobs:
           IAMIGRATE_TEST_SFTP_ADDR: 127.0.0.1:2222
           IAMIGRATE_TEST_SFTP_IDENTITY: ${{ runner.temp }}/sftp-key
 
+  scim:
+    name: SCIM 2.0 (scimply)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start scimply
+        run: docker compose -f .docker/scimply/docker-compose.yml up -d && timeout 60 sh -c 'until curl -s -o /dev/null http://127.0.0.1:18080/scim/v2/ServiceProviderConfig; do sleep 1; done'
+      - name: Test
+        run: go test ./pkg/connector/scim/... -run TestLiveSCIM -count=1 -v
+        env:
+          SCIM_URL: http://127.0.0.1:18080/scim/v2
+          SCIM_TOKEN: iamigrate-scim-token
+      - name: scimply logs
+        if: failure()
+        run: docker compose -f .docker/scimply/docker-compose.yml logs
+
   awskms:
     name: Encryption awskms:// (moto)
     runs-on: ubuntu-latest

@@ -16,6 +16,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector/keycloak"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
 	"github.com/cerberauth/iamigrate/pkg/connector/ldapsource"
+	"github.com/cerberauth/iamigrate/pkg/connector/scim"
 	"github.com/cerberauth/iamigrate/pkg/connector/sqlsource"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
 )
@@ -41,6 +42,7 @@ const (
 	paramGroupsAs         = "groups_as"
 	paramGroupBaseDN      = "group_base_dn"
 	paramGroupFilter      = "group_filter"
+	paramTokenURL         = "token_url"
 	paramDSNFile          = "dsn_file"
 	paramQuery            = "query"
 	paramOrgsQuery        = "organizations_query"
@@ -125,6 +127,17 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 			Path: p[paramInput], Mapping: m, Organizations: p[paramExportOrgs] == paramTrue,
 			GroupsAsOrganizations: p[paramGroupsAsOrgs] == paramTrue, ClientRoles: p[paramClientRoles] == paramTrue,
 		}, nil
+	case scim.Name:
+		client, err := (&scimFlags{url: p[paramURL], tokenURL: p[paramTokenURL]}).client()
+		if err != nil {
+			return nil, nil, err
+		}
+		switch p[paramGroupsAs] {
+		case scim.GroupsAsOrganizations, scim.GroupsAsRoles, scim.GroupsAsNone:
+		default:
+			return nil, nil, fmt.Errorf("param %q is required for source %s: organizations, roles or none", paramGroupsAs, name)
+		}
+		return scim.New(client), scim.ExportOptions{GroupsAs: p[paramGroupsAs]}, nil
 	case ldapsource.Name, ldapsource.ActiveDirectoryName:
 		opts, err := ldapFlags{
 			url: p[paramURL], baseDN: p[paramBaseDN], bindDN: p[paramBindDN], caFile: p[paramCAFile],
@@ -226,7 +239,7 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		}
 		return azureb2c.New(client), opts, nil
 	default:
-		return nil, nil, fmt.Errorf("unsupported source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", and \"activedirectory\")", name)
+		return nil, nil, fmt.Errorf("unsupported source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", \"activedirectory\", and \"scim\")", name)
 	}
 }
 
@@ -280,10 +293,16 @@ func jobTarget(j *jobs.Job) (connector.TargetConnector, error) {
 			return nil, err
 		}
 		return cognito.New(client), nil
+	case scim.Name:
+		client, err := (&scimFlags{url: p[paramURL], tokenURL: p[paramTokenURL]}).client()
+		if err != nil {
+			return nil, err
+		}
+		return scim.New(client), nil
 	case "":
 		return nil, fmt.Errorf("param %q is required", jobs.ParamTarget)
 	default:
-		return nil, fmt.Errorf("unsupported target %q (supports \"auth0\", \"kratos\", \"keycloak\", \"firebase\", and \"cognito\")", name)
+		return nil, fmt.Errorf("unsupported target %q (supports \"auth0\", \"kratos\", \"keycloak\", \"firebase\", \"cognito\", and \"scim\")", name)
 	}
 }
 

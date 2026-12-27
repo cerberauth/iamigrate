@@ -33,6 +33,7 @@ func newImportCmd() *cobra.Command {
 	cmd.AddCommand(newImportKeycloakCmd())
 	cmd.AddCommand(newImportFirebaseCmd())
 	cmd.AddCommand(newImportCognitoCmd())
+	cmd.AddCommand(newImportSCIMCmd())
 	return cmd
 }
 
