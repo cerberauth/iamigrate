@@ -82,7 +82,7 @@ func runBulkImport(ctx context.Context, client *Client, r *importprep.Reader, co
 	roleInfos, links, readErr := streamChunks(ctx, r, allowUpsert, &report, runner.submit)
 	jobsReport, jobErr := runner.wait()
 	mergeReport(&report, jobsReport)
-	report.Skipped = append(report.Skipped, r.Skipped()...)
+	r.Report(&report)
 	progress.FromContext(ctx).Status("")
 	if jobErr != nil {
 		return report, roleInfos, links, jobErr

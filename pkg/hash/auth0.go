@@ -158,8 +158,8 @@ var auth0PBKDF2Digests = []string{
 	"md4", "md4WithRSAEncryption", "md5", "md5WithRSAEncryption",
 	"mdc2", "mdc2WithRSA", "ripemd", "ripemd160", "ripemd160WithRSA", "rmd160",
 	digestSHA1, "sha1WithRSAEncryption", "sha224", "sha224WithRSAEncryption",
-	"sha256", "sha256WithRSAEncryption", "sha384", "sha384WithRSAEncryption",
-	"sha512", "sha512WithRSAEncryption", "ssl3-md5", "ssl3-sha1", "whirlpool",
+	digestSHA256, "sha256WithRSAEncryption", "sha384", "sha384WithRSAEncryption",
+	digestSHA512, "sha512WithRSAEncryption", "ssl3-md5", "ssl3-sha1", "whirlpool",
 }
 
 // phcBase64 re-encodes a CMF value as the unpadded base64 a PHC string

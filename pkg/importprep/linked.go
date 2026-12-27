@@ -82,7 +82,8 @@ func (a *Applier) linked(users []cmf.User) []cmf.User {
 		return users
 	}
 	switch a.set.Builtin(strategy.IdentityLinked) {
-	case strategy.LinkedPrimaryPassword:
+	case strategy.LinkedPrimaryPassword, strategy.Lazy:
+		// With lazy, only the users with no linked password to check are left.
 		for i, u := range users {
 			merged, resets, dropped := MergeLinked(u)
 			users[i] = merged
@@ -108,7 +109,7 @@ func Imported(u cmf.User, m mapping.Mapping, target string, caps connector.Capab
 		return []cmf.User{u}
 	}
 	switch m.Strategies[strategy.IdentityLinked].Strategy {
-	case strategy.LinkedPrimaryPassword:
+	case strategy.LinkedPrimaryPassword, strategy.Lazy:
 		merged, _, _ := MergeLinked(u)
 		return []cmf.User{merged}
 	case strategy.LinkedSplit:
@@ -129,6 +130,12 @@ func (r *Reader) Report(report *connector.ImportReport) {
 	for _, id := range report.Succeeded {
 		imported[id] = true
 	}
+	for _, e := range r.skipped {
+		// Not imported, but the target creates them at their first sign-in.
+		if e.Code == connector.MigratesCode {
+			imported[e.SourceID] = true
+		}
+	}
 	for _, p := range r.a.resets {
 		if !imported[p.SourceID] {
 			continue
@@ -142,6 +149,12 @@ func (r *Reader) Report(report *connector.ImportReport) {
 		if imported[d.SourceID] {
 			report.DroppedIdentifiers = append(report.DroppedIdentifiers, d)
 		}
+	}
+	for _, e := range r.a.verifiers {
+		if id := report.TargetIDs[e.SourceID]; id != "" {
+			e.TargetID = id
+		}
+		report.Verifiers = append(report.Verifiers, e)
 	}
 }
 

@@ -106,6 +106,12 @@ func buildIdentity(u cmf.User, schemaID string) (identity, userFlags, error) {
 	}
 
 	creds := map[string]identityCred{}
+	if u.MigratePassword {
+		// No hash: Kratos asks its password migration web hook.
+		creds["password"] = identityCred{
+			Config: map[string]any{"hashed_password": "", "use_password_migration_hook": true},
+		}
+	}
 	if u.Password != nil {
 		if !u.Password.Portable {
 			flags.requiresPasswordReset = true

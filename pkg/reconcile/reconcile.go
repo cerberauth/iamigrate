@@ -59,7 +59,7 @@ func OptionsFor(m mapping.Mapping, report *connector.ImportReport) Options {
 	}
 	o.TargetIDs = report.TargetIDs
 	for _, e := range report.Skipped {
-		if e.Code == SkippedCode {
+		if e.Code == SkippedCode || e.Code == connector.MigratesCode {
 			if o.NotImported == nil {
 				o.NotImported = map[string]bool{}
 			}

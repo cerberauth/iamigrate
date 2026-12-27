@@ -48,6 +48,11 @@ const (
 	LinkedSplit           = "split"
 )
 
+// Lazy is the built-in alternative of identity.linked and hash.translate that
+// leaves a password to be checked at the user's first sign-in, by the
+// verifier.
+const Lazy = "lazy"
+
 // Built-in alternatives of identity.primary: which kind of identifier is
 // preferred as a user's primary one, the others following in this order if
 // the user lacks it.
@@ -74,7 +79,7 @@ var configurable = map[string][]string{
 	ValidateUser:     nil,
 	ValidateDedupKey: nil,
 	ImportUser:       nil,
-	HashTranslate:    nil,
+	HashTranslate:    {Lazy},
 	MFATranslate:     nil,
 	ImportPayload:    nil,
 	OrgResolve:       nil,
@@ -84,7 +89,7 @@ var configurable = map[string][]string{
 	IdentityPrimary:  {PrimaryEmailFirst, PrimaryUsernameFirst, PrimaryPhoneFirst},
 	MetadataPlace:    nil,
 	ImportConflict:   nil,
-	IdentityLinked:   {LinkedPrimaryPassword, LinkedSplit},
+	IdentityLinked:   {LinkedPrimaryPassword, LinkedSplit, Lazy},
 }
 
 // Check checks m's `strategies`, `metadata` and `conflict` sections

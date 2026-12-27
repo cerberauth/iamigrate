@@ -21,6 +21,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/cerberauth/iamigrate/pkg/strategy"
 	"github.com/cerberauth/iamigrate/pkg/validate"
+	"github.com/cerberauth/iamigrate/pkg/verifier"
 )
 
 // Job.Params keys the steps from NewSteps read.
@@ -352,7 +353,7 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 			return err
 		}
 		for _, iu := range importprep.Imported(u, m, tc.Name(), caps) {
-			problems = append(problems, validate.CheckUser(iu, caps)...)
+			problems = append(problems, validate.CheckUser(iu, importprep.ValidationCaps(m, caps))...)
 			problems = append(problems, tc.ValidateUser(iu)...)
 		}
 		problems = append(problems, dups.Check(u)...)
@@ -385,6 +386,26 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 		return fmt.Errorf("validate failed: %d problem(s) found", len(problems))
 	}
 	return nil
+}
+
+// verifiersFile is the verifier table a job's import writes next to its
+// users.
+const verifiersFile = "verifiers.jsonl"
+
+// writeVerifiers writes the table the lazy strategies left, if any, to path.
+func writeVerifiers(ctx context.Context, path string, entries []connector.VerifierEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	f, err := storage.CreateAs(ctx, path, storage.RoleVerifiers)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := verifier.Write(f, entries); err != nil {
+		return err
+	}
+	return f.Commit()
 }
 
 // checkLinked fails an import whose users have linked identities nothing
@@ -467,6 +488,9 @@ func (c Connectors) importUsers(ctx context.Context, j *Job) error {
 		return err
 	}
 	importprep.Conflicts(m, tc, &report)
+	if err := writeVerifiers(ctx, storage.Join(dir, verifiersFile), report.Verifiers); err != nil {
+		return err
+	}
 	j.Report = &report
 	return lifecycle.ImportAfter(ctx, report)
 }

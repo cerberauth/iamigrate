@@ -42,6 +42,8 @@ func (a *Applier) prepare(ctx context.Context, users []cmf.User) ([]cmf.User, []
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	users, lazySkipped := a.lazy(users)
+	skipped = append(skipped, lazySkipped...)
 	users = a.linked(users)
 	if err := a.identityPrimary(ctx, users); err != nil {
 		return nil, nil, nil, err

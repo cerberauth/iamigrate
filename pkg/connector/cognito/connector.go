@@ -39,6 +39,7 @@ func (*Connector) Name() string { return Name }
 // to import, and updates a user it has with AdminUpdateUserAttributes.
 func (*Connector) Capabilities() connector.Capabilities {
 	return connector.Capabilities{
+		LazyMigration:  connector.LazyOnSignIn,
 		NoPasswords:    true,
 		SupportsUpsert: true,
 		// The user is created under one of the three; the others are
@@ -54,7 +55,7 @@ func (*Connector) Capabilities() connector.Capabilities {
 // blocked user is disabled. With Upsert, a user the pool already has gets its
 // attributes updated instead, and the same two steps if they were left undone.
 func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping, opts connector.ImportOptions) (connector.ImportReport, error) {
-	applier, err := importprep.New(m, c.CheckTargetField, hooks.FromContext(ctx), importprep.WithPrimaryIdentifiers(c.Capabilities().PrimaryIdentifiers), importprep.WithTarget(Name))
+	applier, err := importprep.New(m, c.CheckTargetField, hooks.FromContext(ctx), importprep.WithPrimaryIdentifiers(c.Capabilities().PrimaryIdentifiers), importprep.WithTarget(Name), importprep.WithCapabilities(c.Capabilities()))
 	if err != nil {
 		return connector.ImportReport{}, err
 	}

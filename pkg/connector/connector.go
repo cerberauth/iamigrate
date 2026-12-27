@@ -62,6 +62,9 @@ type Capabilities struct {
 	// SupportsLinkedIdentities is whether Import brings a user's local
 	// linked identities, each with its own credential.
 	SupportsLinkedIdentities bool
+	// LazyMigration is how the target's login hook can have a password
+	// checked at sign-in, empty when it has no such hook.
+	LazyMigration LazyMode
 	// SupportsCustomID is whether the target creates a user with the ID it
 	// is given (a CMF user's TargetIDs), rather than generating its own.
 	SupportsCustomID bool
@@ -175,6 +178,9 @@ type ImportReport struct {
 	// PendingLinks are the federated identities of imported users that the
 	// target can't attach itself.
 	PendingLinks []PendingLink `json:"pending_links,omitempty"`
+	// Verifiers is the verifier table of the lazy strategies. It holds
+	// password hashes, so it is written to a file of its own, not here.
+	Verifiers []VerifierEntry `json:"-"`
 	// LinkedPasswordResets are the passwords of linked identities the target
 	// couldn't keep: their users are in RequiresPasswordReset too.
 	LinkedPasswordResets []PendingReset `json:"linked_password_resets,omitempty"`

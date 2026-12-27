@@ -35,10 +35,13 @@ const (
 	RoleAnswerKey Role = "answer-key"
 	// RoleReport is an import, rollback or diff report.
 	RoleReport Role = "report"
+	// RoleVerifiers is the verifier table of the lazy strategies: password
+	// hashes.
+	RoleVerifiers Role = "verifiers"
 )
 
 // secret reports whether files of r hold cleartext secrets.
-func (r Role) secret() bool { return r == RolePasswords || r == RoleAnswerKey }
+func (r Role) secret() bool { return r == RolePasswords || r == RoleAnswerKey || r == RoleVerifiers }
 
 // File describes a file about to be written, for a Recipient to bind the key
 // it wraps to it.
