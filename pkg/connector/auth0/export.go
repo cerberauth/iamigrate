@@ -61,6 +61,10 @@ type ExportOptions struct {
 	// export job returned it, keyed by its user_id, before it is mapped. The
 	// export holds no credentials: Auth0 doesn't return password hashes.
 	Mapping mapping.Mapping
+	// Organizations also exports the tenant's organizations, roles and
+	// memberships (see Connector.Directory), which takes a Management API
+	// call per page of each organization's members and each role's users.
+	Organizations bool
 }
 
 // recordChunk is how many users are gathered before they go through
@@ -157,6 +161,18 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 		return manifest, fmt.Errorf("auth0: export limit must not be negative")
 	}
 
+	// Read first: a token missing a scope fails here rather than once the
+	// users are exported.
+	c.dir = nil
+	var dir *directory
+	if opts.Organizations {
+		var err error
+		if dir, err = readDirectory(ctx, c.Client); err != nil {
+			return manifest, err
+		}
+		c.dir = &dir.Directory
+	}
+
 	req := exportJobRequest{
 		ConnectionID: opts.ConnectionID,
 		Format:       "json",
@@ -218,6 +234,7 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 		for _, e := range kept {
 			bar.Add(1)
 			u := userFromExport(e, Name)
+			dir.apply(&u)
 			if err := w.WriteUser(u); err != nil {
 				return fmt.Errorf("auth0: writing user %s: %w", u.SourceID, err)
 			}

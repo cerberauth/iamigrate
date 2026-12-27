@@ -226,6 +226,7 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	strParam(paramExportConnection, "export-connection-id", "export only the users of this Auth0 connection (auth0 source)")
 	strParam(paramExportFields, "export-fields", "export only these Auth0 user attributes, comma-separated (auth0 source)")
 	strParam(paramExportLimit, "export-limit", "export at most this many users (auth0 and azure-ad-b2c sources)")
+	strParam(paramExportOrgs, "export-organizations", "also export organizations, roles and memberships, when \"true\" (auth0 source)")
 	strParam(paramTenant, "tenant", "Azure AD B2C tenant domain or directory ID (or $AZURE_TENANT_ID; azure-ad-b2c source)")
 	strParam(paramExtensionAttrs, "extension-attributes", "B2C custom attributes to export, by Graph name, comma-separated (azure-ad-b2c source)")
 	strParam(paramFilter, "filter", "OData $filter limiting the exported users (azure-ad-b2c source)")

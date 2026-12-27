@@ -44,6 +44,7 @@ const (
 	paramExportConnection = "export_connection_id"
 	paramExportFields     = "export_fields"
 	paramExportLimit      = "export_limit"
+	paramExportOrgs       = "export_organizations"
 	paramHashRounds       = "hash_rounds"
 	paramHashMemCost      = "hash_mem_cost"
 	paramTenant           = "tenant"
@@ -158,7 +159,7 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		if err != nil {
 			return nil, nil, err
 		}
-		opts := auth0.ExportOptions{ConnectionID: p[paramExportConnection]}
+		opts := auth0.ExportOptions{ConnectionID: p[paramExportConnection], Organizations: p[paramExportOrgs] == "true"}
 		if f := p[paramExportFields]; f != "" {
 			opts.Fields = strings.Split(f, ",")
 		}
