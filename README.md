@@ -310,6 +310,8 @@ A password hashed in a way iamigrate can't carry is kept as non-portable, and it
 | `mybb` | none | `md5(md5(salt) + md5(password))` |
 | `smf` | SHA-1 of 2.0 accounts | 2.1's bcrypt over the member name and password |
 | `nextcloud`, `owncloud` | versioned bcrypt and Argon2, SHA-1 | legacy bcrypt peppered with `passwordsalt` |
+| `gitlab` (identities linked) | bcrypt, PBKDF2-SHA512 (FIPS) | |
+| `gitea`, `forgejo` (external logins linked) | PBKDF2, Argon2, scrypt, bcrypt | |
 
 ## Migrating from an LDAP directory
 
