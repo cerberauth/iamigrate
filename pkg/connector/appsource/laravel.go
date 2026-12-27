@@ -16,12 +16,12 @@ func init() {
 	Register(App{
 		Name: "laravel",
 		Query: func(d Dialect) string {
-			return "SELECT * FROM " + d.Table("users") + " ORDER BY " + colID
+			return "SELECT * FROM " + d.Table(tableUsers) + " ORDER BY " + colID
 		},
 		User: laravelUser,
 	})
 	RegisterTarget(TargetApp{
-		Name: "laravel", Users: "users",
+		Name: "laravel", Users: tableUsers,
 		Capabilities: connector.Capabilities{
 			HashAlgorithms:     []cmf.Algorithm{cmf.AlgBcrypt, cmf.AlgArgon2},
 			PrimaryIdentifiers: []cmf.Identifier{cmf.IdentifierEmail},
@@ -40,20 +40,20 @@ func init() {
 
 func laravelUser(row Record, _ []Record) Account {
 	return Account{
-		ID: row.Get(colID), Email: row.Get(colEmail), Name: row.Get("name"),
+		ID: row.Get(colID), Email: row.Get(colEmail), Name: row.Get(colName),
 		// Soft deleted.
 		Blocked:         row.Get(colDeletedAt) != "",
 		EmailUnverified: unconfirmed(row, "email_verified_at"),
-		Password:        modular(row.Get("password"), cmf.AlgBcrypt),
+		Password:        modular(row.Get(colPassword), cmf.AlgBcrypt),
 	}
 }
 
 func laravelFill(d *Draft) error {
 	_, verified := d.Email()
 	d.Set(colEmail, lowerEmail(d.User))
-	d.SetName("name")
+	d.SetName(colName)
 	d.SetVerified("email_verified_at", colEmail, verified, d.Now, nil)
-	d.SetPassword("password")
+	d.SetPassword(colPassword)
 	d.SetNew("created_at", d.Now)
 	d.SetOptional("updated_at", d.Now)
 	for _, l := range d.Links {
