@@ -34,7 +34,7 @@ const (
 
 // idAttributes are the immutable ID attributes of 389 Directory Server,
 // OpenLDAP and Active Directory.
-var idAttributes = []string{"entryUUID", "nsUniqueId", "objectGUID"}
+var idAttributes = []string{"entryUUID", "nsUniqueId", attrObjectGUID}
 
 // accountAttributes are read besides the mapped ones.
 var accountAttributes = append([]string{
@@ -62,6 +62,8 @@ type account struct {
 	name     string
 	memberOf []string
 	blocked  bool
+	// principal is Active Directory's userPrincipalName.
+	principal string
 }
 
 // entryRows turns the entries of the users' search into flat records, a page
@@ -82,17 +84,22 @@ type entryRows struct {
 	page []*ldap.Entry
 	// accounts are those of the records not finished yet, by DN.
 	accounts map[string]account
+
+	// activeDirectory reads accounts the way Active Directory keeps them,
+	// and resets are the users it leaves to reset their password.
+	activeDirectory bool
+	resets          []string
 }
 
 // fields returns m's fields, completed with the inetOrgPerson defaults for
 // the CMF columns they don't set.
-func fields(m mapping.Mapping) []mapping.FieldMapping {
+func fields(m mapping.Mapping, defaults []mapping.FieldMapping) []mapping.FieldMapping {
 	set := map[string]bool{}
 	for _, f := range m.Fields {
 		set[f.CMF] = true
 	}
 	out := slices.Clone(m.Fields)
-	for _, f := range inetOrgPerson {
+	for _, f := range defaults {
 		if !set[f.CMF] {
 			out = append(out, f)
 		}
@@ -100,14 +107,28 @@ func fields(m mapping.Mapping) []mapping.FieldMapping {
 	return out
 }
 
-func newEntryRows(ctx context.Context, conn *ldap.Conn, opts ExportOptions, groups *groupIndex) *entryRows {
+// userFilter is the filter selecting the users.
+func userFilter(opts ExportOptions, activeDirectory bool) string {
+	switch {
+	case opts.Filter != "":
+		return opts.Filter
+	case activeDirectory:
+		return DefaultActiveDirectoryFilter
+	}
+	return DefaultFilter
+}
+
+func newEntryRows(ctx context.Context, conn searcher, opts ExportOptions, groups *groupIndex, activeDirectory bool) *entryRows {
 	r := &entryRows{
 		ctx: ctx, groups: groups, roles: opts.GroupsAs == GroupsAsRoles,
-		mapping: opts.Mapping, accounts: map[string]account{},
+		mapping: opts.Mapping, accounts: map[string]account{}, activeDirectory: activeDirectory,
 	}
 	r.mapping.Fields = nil
-	attributes := slices.Clone(accountAttributes)
-	for _, f := range fields(opts.Mapping) {
+	attributes, defaults := slices.Clone(accountAttributes), inetOrgPerson
+	if activeDirectory {
+		attributes, defaults = slices.Clone(activeDirectoryAttributes), activeDirectoryFields
+	}
+	for _, f := range fields(opts.Mapping, defaults) {
 		name, _ := attributeIndex(f.Source)
 		if name != "" && name != fieldDN && name != fieldID {
 			attributes = append(attributes, name)
@@ -125,11 +146,7 @@ func newEntryRows(ctx context.Context, conn *ldap.Conn, opts ExportOptions, grou
 		}
 	}
 	slices.Sort(attributes)
-	filter := opts.Filter
-	if filter == "" {
-		filter = DefaultFilter
-	}
-	r.pager = newPager(conn, opts.BaseDN, filter, slices.Compact(attributes))
+	r.pager = newPager(conn, opts.BaseDN, userFilter(opts, activeDirectory), slices.Compact(attributes))
 	return r
 }
 
@@ -190,6 +207,9 @@ func text(v []byte) string {
 func entryID(e *ldap.Entry) string {
 	for _, name := range idAttributes {
 		if v := rawValues(e, name); len(v) > 0 {
+			if name == attrObjectGUID {
+				return guid(v[0])
+			}
 			return text(v[0])
 		}
 	}
@@ -223,6 +243,9 @@ func (r *entryRows) Next() (map[string]string, error) {
 	a := account{
 		uid: value(e, "uid"), gid: value(e, "gidNumber"), memberOf: values(e, "memberOf"),
 		blocked: value(e, "pwdAccountLockedTime") != "" || strings.EqualFold(value(e, "nsAccountLock"), "true"),
+	}
+	if r.activeDirectory {
+		a.blocked, a.principal = accountLocked(e), value(e, attrPrincipalName)
 	}
 	if a.name = value(e, "displayName"); a.name == "" {
 		a.name = value(e, "cn")
@@ -262,6 +285,10 @@ func (r *entryRows) finish(u *cmf.User, _ map[string]string) {
 		u.Profile.Name = a.name
 	}
 	u.Blocked = u.Blocked || a.blocked
+	if r.activeDirectory {
+		principalName(u, a.principal)
+		r.resets = append(r.resets, u.SourceID)
+	}
 	if r.groups == nil {
 		return
 	}

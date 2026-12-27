@@ -125,7 +125,7 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 			Path: p[paramInput], Mapping: m, Organizations: p[paramExportOrgs] == paramTrue,
 			GroupsAsOrganizations: p[paramGroupsAsOrgs] == paramTrue, ClientRoles: p[paramClientRoles] == paramTrue,
 		}, nil
-	case ldapsource.Name:
+	case ldapsource.Name, ldapsource.ActiveDirectoryName:
 		opts, err := ldapFlags{
 			url: p[paramURL], baseDN: p[paramBaseDN], bindDN: p[paramBindDN], caFile: p[paramCAFile],
 			startTLS: p[paramStartTLS] == paramTrue, insecure: p[paramInsecure] == paramTrue,
@@ -136,6 +136,9 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		}
 		if opts.Mapping, err = jobMapping(p); err != nil {
 			return nil, nil, err
+		}
+		if name == ldapsource.ActiveDirectoryName {
+			return ldapsource.NewActiveDirectory(), opts, nil
 		}
 		return ldapsource.New(), opts, nil
 	case sqlsource.Name:
@@ -223,7 +226,7 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		}
 		return azureb2c.New(client), opts, nil
 	default:
-		return nil, nil, fmt.Errorf("unsupported source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", and \"ldap\")", name)
+		return nil, nil, fmt.Errorf("unsupported source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", and \"activedirectory\")", name)
 	}
 }
 

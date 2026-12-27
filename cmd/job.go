@@ -194,7 +194,7 @@ func newJobCreateCmd(f *jobFlags) *cobra.Command {
 	}
 
 	fl := cmd.Flags()
-	fl.StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap (default: no export, start from the existing --users file)")
+	fl.StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory (default: no export, start from the existing --users file)")
 	fl.StringVar(&target, "target", "", "target connector name: auth0|kratos|keycloak|firebase|cognito")
 	fl.StringVar(&users, "users", "", "CMF users file: written by the export, read by the other steps (.gz is gzipped)")
 	fl.StringVar(&mappingPath, "mapping", "", "mapping.yaml path (optional)")

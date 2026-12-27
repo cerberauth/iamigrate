@@ -1,0 +1,25 @@
+{
+  "(objectClass=group)": [
+    {"dn": "CN=All Staff,OU=Groups,DC=corp,DC=example", "attributes": {"cn": ["All Staff"], "description": ["Everyone"], "objectGUID": ["base64:EQAAAAAAAAAAAAAAAAAAAQ=="]}},
+    {"dn": "CN=Engineers,OU=Groups,DC=corp,DC=example", "attributes": {"cn": ["Engineers"], "objectGUID": ["base64:IgAAAAAAAAAAAAAAAAAAAg=="]}}
+  ],
+  "(&(&(objectCategory=person)(objectClass=user))(memberOf:1.2.840.113556.1.4.1941:=CN=All Staff,OU=Groups,DC=corp,DC=example))": [
+    {"dn": "CN=Ada Lovelace,OU=Users,DC=corp,DC=example"},
+    {"dn": "CN=Bob,OU=Users,DC=corp,DC=example"}
+  ],
+  "(&(&(objectCategory=person)(objectClass=user))(memberOf:1.2.840.113556.1.4.1941:=CN=Engineers,OU=Groups,DC=corp,DC=example))": [
+    {"dn": "CN=Ada Lovelace,OU=Users,DC=corp,DC=example"}
+  ],
+  "(&(objectCategory=person)(objectClass=user))": [
+    {"dn": "CN=Ada Lovelace,OU=Users,DC=corp,DC=example", "attributes": {
+      "objectGUID": ["base64:vkE5a1Y0eEySq83vEjRWeA=="], "sAMAccountName": ["ada"], "userPrincipalName": ["ada@corp.local"],
+      "mail": ["ada@example.com"], "givenName": ["Ada"], "sn": ["Lovelace"], "displayName": ["Ada Lovelace"],
+      "telephoneNumber": ["+12025550142"], "userAccountControl": ["512"], "msDS-User-Account-Control-Computed": ["0"]}},
+    {"dn": "CN=Bob,OU=Users,DC=corp,DC=example", "attributes": {
+      "objectGUID": ["base64:AQAAAAAAAAAAAAAAAAAAAg=="], "sAMAccountName": ["bob"], "userPrincipalName": ["bob@example.com"],
+      "userAccountControl": ["514"]}},
+    {"dn": "CN=Eve,OU=Users,DC=corp,DC=example", "attributes": {
+      "objectGUID": ["base64:AQAAAAAAAAAAAAAAAAAAAw=="], "sAMAccountName": ["eve"], "mail": ["eve@example.com"],
+      "userPrincipalName": ["eve@example.com"], "userAccountControl": ["512"], "msDS-User-Account-Control-Computed": ["16"]}}
+  ]
+}

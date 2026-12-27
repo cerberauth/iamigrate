@@ -58,8 +58,8 @@ func newExportCmd() *cobra.Command {
 		Use:   "export",
 		Short: "Export identities from a source into CMF",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if source != flatfile.Name && source != sqlsource.Name && source != kratos.Name && source != keycloak.Name && source != firebase.Name && source != auth0.Name && source != azureb2c.Name && source != ldapsource.Name {
-				return fmt.Errorf("unsupported --source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", and \"ldap\"; use `iamigrate testdata generate` for the fixture source)", source)
+			if source != flatfile.Name && source != sqlsource.Name && source != kratos.Name && source != keycloak.Name && source != firebase.Name && source != auth0.Name && source != azureb2c.Name && source != ldapsource.Name && source != ldapsource.ActiveDirectoryName {
+				return fmt.Errorf("unsupported --source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", \"ldap\", and \"activedirectory\"; use `iamigrate testdata generate` for the fixture source)", source)
 			}
 			if (source == flatfile.Name || source == keycloak.Name) && in == "" {
 				return fmt.Errorf("--in is required for --source %s", source)
@@ -68,11 +68,12 @@ func newExportCmd() *cobra.Command {
 				return fmt.Errorf("--organizations, --roles and --memberships only apply to --source %s", flatfile.Name)
 			}
 
-			if source != ldapsource.Name && ldapOpts.given() {
+			isDirectory := source == ldapsource.Name || source == ldapsource.ActiveDirectoryName
+			if !isDirectory && ldapOpts.given() {
 				return fmt.Errorf("--url, --base-dn, --bind-dn, --groups-as and the other directory flags only apply to --source %s", ldapsource.Name)
 			}
 			var ldapExport ldapsource.ExportOptions
-			if source == ldapsource.Name {
+			if isDirectory {
 				var err error
 				if ldapExport, err = ldapOpts.options(azExport.Filter); err != nil {
 					return err
@@ -224,6 +225,9 @@ func newExportCmd() *cobra.Command {
 			case ldapsource.Name:
 				ldapExport.Mapping = fileMapping
 				src, opts = ldapsource.New(), ldapExport
+			case ldapsource.ActiveDirectoryName:
+				ldapExport.Mapping = fileMapping
+				src, opts = ldapsource.NewActiveDirectory(), ldapExport
 			case sqlsource.Name:
 				sqlExport.Mapping = fileMapping
 				src, opts = sqlsource.New(), sqlExport
@@ -287,17 +291,20 @@ func newExportCmd() *cobra.Command {
 			if n := len(manifest.DroppedIdentifiers); n > 0 {
 				fmt.Fprintf(cmd.ErrOrStderr(), "iamigrate: %d sign-in identities were left out: see dropped_identifiers in the manifest\n", n)
 			}
+			if n := len(manifest.RequiresPasswordReset); n > 0 {
+				fmt.Fprintf(cmd.ErrOrStderr(), "iamigrate: %d users are exported without a password the target can be given: they will have to reset it\n", n)
+			}
 			fmt.Fprintf(cmd.OutOrStdout(), "exported %d users -> %s (%d skipped)\n",
 				manifest.RecordCount, usersPath, len(manifest.SkippedRecords))
 			return nil
 		},
 	}
 
-	cmd.Flags().StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap")
+	cmd.Flags().StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap|activedirectory")
 	_ = cmd.MarkFlagRequired("source")
 	cmd.Flags().StringVar(&in, "in", "", "input file path (flatfile source), or a kc.sh export realm file or directory (keycloak source)")
 	cmd.Flags().StringVar(&format, "format", "csv", "input format: csv|json (flatfile source)")
-	cmd.Flags().StringVar(&mapPath, "mapping", "", "mapping.yaml path renaming the file's, query's or directory's own columns into CMF fields, its export strategies (export.user, ids.target) and custom sign-in types (flatfile, sql, azure-ad-b2c and ldap sources)")
+	cmd.Flags().StringVar(&mapPath, "mapping", "", "mapping.yaml path renaming the file's, query's or directory's own columns into CMF fields, its export strategies (export.user, ids.target) and custom sign-in types (flatfile, sql, azure-ad-b2c, ldap and activedirectory sources)")
 	ffDirectory.register(cmd)
 	sqlOpts.register(cmd)
 	ldapOpts.register(cmd)
@@ -361,11 +368,11 @@ var (
 	exportHashAlgorithm = argvio.NewCounter("export.hash-algorithm", argvio.Dims("source", "algorithm"))
 
 	// mappingSources are the sources --mapping applies to.
-	mappingSources = []string{flatfile.Name, sqlsource.Name, azureb2c.Name, ldapsource.Name}
+	mappingSources = []string{flatfile.Name, sqlsource.Name, azureb2c.Name, ldapsource.Name, ldapsource.ActiveDirectoryName}
 	// organizationSources are the sources --with-organizations applies to.
 	organizationSources = []string{auth0.Name, keycloak.Name, firebase.Name}
 
-	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name, ldapsource.Name}
+	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name, ldapsource.Name, ldapsource.ActiveDirectoryName}
 	hashAlgorithms = []string{
 		string(cmf.AlgBcrypt), string(cmf.AlgScrypt), string(cmf.AlgPBKDF2), string(cmf.AlgArgon2),
 		string(cmf.AlgMD5), string(cmf.AlgSHA1), string(cmf.AlgSHA256), string(cmf.AlgSHA512),
