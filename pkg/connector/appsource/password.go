@@ -35,3 +35,13 @@ func nonPortable(alg cmf.Algorithm, v string) *cmf.Password {
 	}
 	return &cmf.Password{Algorithm: alg, Hash: cmf.HashValue{Value: v, Encoding: cmf.EncodingUTF8}}
 }
+
+// digest reads a hex digest, the salt, if any, hashed at position around the
+// password. One that isn't a digest of alg is kept as not portable.
+func digest(alg cmf.Algorithm, v, salt string, position cmf.SaltPosition) *cmf.Password {
+	p, err := iamhash.Normalize(v, iamhash.Hint{Algorithm: alg, Encoding: cmf.EncodingHex, Salt: []byte(salt), SaltPosition: position})
+	if err != nil {
+		return nonPortable(alg, v)
+	}
+	return &p
+}
