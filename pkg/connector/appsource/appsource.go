@@ -77,6 +77,8 @@ type Account struct {
 	// ResetRequired is set for a password left out altogether, as one stored
 	// in clear is, for the user to reset.
 	ResetRequired bool
+	// PhoneVerified tells a confirmed Phone.
+	PhoneVerified bool
 	// Links are the social and enterprise logins of the user.
 	Links []cmf.LinkedIdentity
 	// Metadata is kept in the user's app_metadata; empty values are left out.
@@ -333,7 +335,7 @@ func finish(u *cmf.User, a Account) {
 	u.Password = a.Password
 	u.LinkedIdentities = a.Links
 	if a.Phone != "" {
-		u.Phones = []cmf.Contact{{Value: a.Phone, Primary: true}}
+		u.Phones = []cmf.Contact{{Value: a.Phone, Verified: a.PhoneVerified, Primary: true}}
 	}
 	if u.Profile.Name == "" {
 		u.Profile.Name = a.Name
