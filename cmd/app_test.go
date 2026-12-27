@@ -29,6 +29,21 @@ func TestExportApp(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestAppSecret(t *testing.T) {
+	t.Setenv(envSQLDSN, "app.db")
+	t.Setenv(envAppSecret, "from-env")
+	f := sqlFlags{driver: "sqlite"}
+	o, err := f.appOptions("prestashop")
+	require.NoError(t, err)
+	require.Equal(t, "from-env", o.Secret)
+	o, err = f.appOptions("drupal")
+	require.NoError(t, err)
+	require.Empty(t, o.Secret)
+
+	_, _, err = runRootCmd(t, "export", "--source", "sql", "--driver", "sqlite", "--query", "SELECT 1", "--app-secret", "x", "--out", t.TempDir())
+	require.ErrorContains(t, err, "--app-secret only applies")
+}
+
 func TestExportAppFlagErrors(t *testing.T) {
 	db := drupalDB(t)
 	t.Setenv(envSQLDSN, "")

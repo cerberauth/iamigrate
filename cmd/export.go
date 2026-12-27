@@ -122,12 +122,12 @@ func newExportCmd() *cobra.Command {
 			}
 			sqlOpts.tablePrefixSet = cmd.Flags().Changed("table-prefix")
 			if source != sqlsource.Name && !appsource.Has(source) && sqlOpts.given() {
-				return fmt.Errorf("--driver, --dsn, --dsn-file, --table-prefix and the --*query flags only apply to --source %s", strings.Join(append([]string{sqlsource.Name}, appsource.Names()...), ", "))
+				return fmt.Errorf("--driver, --dsn, --dsn-file, --table-prefix, --app-secret and the --*query flags only apply to --source %s", strings.Join(append([]string{sqlsource.Name}, appsource.Names()...), ", "))
 			}
 			var appExport appsource.ExportOptions
 			if appsource.Has(source) {
 				var err error
-				if appExport, err = sqlOpts.appOptions(); err != nil {
+				if appExport, err = sqlOpts.appOptions(source); err != nil {
 					return err
 				}
 			}

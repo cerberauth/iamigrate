@@ -14,6 +14,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// envAppSecret is where an application source's secret is read from when
+// --app-secret doesn't give it, as job params never hold it.
+const envAppSecret = "APP_SECRET"
+
 // envSQLDSN is where the sql source's DSN is read from when no flag gives
 // it, as job params never hold it.
 const envSQLDSN = "SQL_DSN"
@@ -22,7 +26,7 @@ const envSQLDSN = "SQL_DSN"
 type sqlFlags struct {
 	driver, dsn, dsnFile                                    string
 	query, organizationsQuery, rolesQuery, membershipsQuery string
-	tablePrefix                                             string
+	tablePrefix, appSecret                                  string
 	// tablePrefixSet tells an empty --table-prefix from none.
 	tablePrefixSet bool
 }
@@ -36,6 +40,7 @@ func (f *sqlFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.rolesQuery, "roles-query", "", "SQL selecting the roles, or @file.sql, mapped by the roles section of --mapping (sql source)")
 	cmd.Flags().StringVar(&f.membershipsQuery, "memberships-query", "", "SQL selecting the memberships (user_id, organization, role), or @file.sql, joined into the users (sql source)")
 	cmd.Flags().StringVar(&f.tablePrefix, "table-prefix", "", "prefix of the application's table names, when not the one it installs with (application sources)")
+	cmd.Flags().StringVar(&f.appSecret, "app-secret", "", "the application's own secret its password hashes depend on, or a secret reference to it (or $"+envAppSecret+"; prestashop source: _COOKIE_KEY_)")
 }
 
 // given reports whether any sql source flag is set.
@@ -63,6 +68,9 @@ func (f sqlFlags) databaseOptions() (sqlsource.ExportOptions, error) {
 // options checks the flags and returns the export options they describe,
 // the DSN resolved.
 func (f sqlFlags) options() (sqlsource.ExportOptions, error) {
+	if f.appSecret != "" {
+		return sqlsource.ExportOptions{}, fmt.Errorf("--app-secret only applies to application sources")
+	}
 	if f.tablePrefixSet {
 		return sqlsource.ExportOptions{}, fmt.Errorf("--table-prefix only applies to --source %s", strings.Join(appsource.Names(), ", "))
 	}
@@ -89,7 +97,7 @@ func (f sqlFlags) options() (sqlsource.ExportOptions, error) {
 }
 
 // appOptions returns the export options of an application source.
-func (f sqlFlags) appOptions() (appsource.ExportOptions, error) {
+func (f sqlFlags) appOptions(app string) (appsource.ExportOptions, error) {
 	if f.organizationsQuery != "" || f.rolesQuery != "" || f.membershipsQuery != "" {
 		return appsource.ExportOptions{}, fmt.Errorf("--organizations-query, --roles-query and --memberships-query only apply to --source %s", sqlsource.Name)
 	}
@@ -100,6 +108,13 @@ func (f sqlFlags) appOptions() (appsource.ExportOptions, error) {
 	opts := appsource.ExportOptions{Driver: db.Driver, DSN: db.DSN, Query: db.Query}
 	if f.tablePrefixSet {
 		opts.TablePrefix = &f.tablePrefix
+	}
+	secretValue := f.appSecret
+	if secretValue == "" && appsource.TakesSecret(app) {
+		secretValue = os.Getenv(envAppSecret)
+	}
+	if opts.Secret, err = secret.ResolveLenient(context.Background(), secretValue); err != nil {
+		return opts, fmt.Errorf("--app-secret: %w", err)
 	}
 	return opts, nil
 }
