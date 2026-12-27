@@ -37,6 +37,7 @@ func newRootCmd() *cobra.Command {
 		newJobCmd(),
 		newServeCmd(),
 		newIDsCmd(),
+		newVerifierCmd(),
 	)
 	root.PersistentFlags().Bool("sqa-opt-out", false, "Opt out of sending anonymous usage statistics and crash reports to help improve the tool")
 	return root

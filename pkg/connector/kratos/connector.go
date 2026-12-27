@@ -67,6 +67,7 @@ func (*Connector) Name() string { return Name }
 // built-in organizations/roles concept.
 func (*Connector) Capabilities() connector.Capabilities {
 	return connector.Capabilities{
+		LazyMigration:  connector.LazyOnImport,
 		HashAlgorithms: []cmf.Algorithm{cmf.AlgBcrypt, cmf.AlgArgon2},
 		MFATypes:       []cmf.MFAType{cmf.MFATOTP, cmf.MFARecoveryCodes},
 		SupportsOrgs:   false,
@@ -228,7 +229,7 @@ func indexOf(s, sub string) int {
 
 // Import creates one Kratos identity per CMF user via the Admin API.
 func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping, opts connector.ImportOptions) (connector.ImportReport, error) {
-	applier, err := importprep.New(m, c.CheckTargetField, hooks.FromContext(ctx), importprep.WithPrimaryIdentifiers(c.Capabilities().PrimaryIdentifiers), importprep.WithTarget(Name))
+	applier, err := importprep.New(m, c.CheckTargetField, hooks.FromContext(ctx), importprep.WithPrimaryIdentifiers(c.Capabilities().PrimaryIdentifiers), importprep.WithTarget(Name), importprep.WithCapabilities(c.Capabilities()))
 	if err != nil {
 		return connector.ImportReport{}, err
 	}

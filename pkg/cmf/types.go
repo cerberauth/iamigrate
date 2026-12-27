@@ -211,6 +211,10 @@ type User struct {
 	// username). Empty, the target uses its own order. It is decided at
 	// import time and is not part of the format.
 	Login Identifier `json:"-"`
+	// MigratePassword is set at import time, by a lazy strategy, for a user
+	// whose password the target's login hook is to check. It is not part of
+	// the format.
+	MigratePassword bool `json:"-"`
 }
 
 // TargetID returns the user ID target is to give u: the one assigned in

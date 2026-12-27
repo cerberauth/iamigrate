@@ -28,6 +28,7 @@ var artifacts = []struct {
 }{
 	{"passwords.csv", storage.RolePasswords},
 	{"answer-key.json", storage.RoleAnswerKey},
+	{verifiersFile, storage.RoleVerifiers},
 }
 
 // Publication records where the files of a finished job went.

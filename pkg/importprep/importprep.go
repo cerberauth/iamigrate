@@ -54,6 +54,11 @@ type Applier struct {
 	nativeLinking      bool
 	resets             []connector.PendingReset
 	droppedIdentifiers []connector.DroppedIdentifier
+	// caps, lazyHashes, lazyLinked and verifiers are the lazy strategies'
+	// (see lazy.go).
+	caps                   connector.Capabilities
+	lazyHashes, lazyLinked bool
+	verifiers              []connector.VerifierEntry
 }
 
 // Option sets how an Applier is built.
@@ -91,14 +96,14 @@ func New(m mapping.Mapping, check func(path string) error, d *hooks.Dispatcher, 
 	for _, n := range importStrategies {
 		delegated = delegated || set.Delegated(n)
 	}
-	if len(m.TargetFields) == 0 && len(m.Metadata) == 0 && !delegated && !set.Configured(strategy.IdentityPrimary) && !set.Configured(strategy.IdentityLinked) {
+	if len(m.TargetFields) == 0 && len(m.Metadata) == 0 && !delegated && !set.Configured(strategy.IdentityPrimary) && !set.Configured(strategy.IdentityLinked) && !lazyHashes(m) {
 		return nil, nil
 	}
 	reg, err := transform.New(m, transform.ImportHook, d)
 	if err != nil {
 		return nil, err
 	}
-	a := &Applier{set: set, routes: m.Metadata, batch: defaultBatch, check: check}
+	a := &Applier{set: set, routes: m.Metadata, batch: defaultBatch, check: check, lazyHashes: lazyHashes(m), lazyLinked: lazyLinked(m)}
 	for _, o := range opts {
 		o(a)
 	}
@@ -137,6 +142,9 @@ func Check(m mapping.Mapping, target connector.TargetConnector) error {
 		return err
 	}
 	if err := strategy.Check(m); err != nil {
+		return err
+	}
+	if err := checkLazy(m, target); err != nil {
 		return err
 	}
 	if err := checkPrimary(m, target); err != nil {

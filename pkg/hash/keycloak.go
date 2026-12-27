@@ -153,9 +153,9 @@ func keycloakPBKDF2Provider(p cmf.Password) (string, error) {
 	switch digest {
 	case digestSHA1:
 		return keycloakPBKDF2, nil
-	case "sha256":
+	case digestSHA256:
 		return keycloakPBKDF2SHA256, nil
-	case "sha512":
+	case digestSHA512:
 		return keycloakPBKDF2SHA512, nil
 	default:
 		return "", fmt.Errorf("hash: pbkdf2 digest %q is not supported by Keycloak (sha1, sha256, sha512)", digest)

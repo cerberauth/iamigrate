@@ -152,6 +152,72 @@ strategies:
 - `primary_password`: the account keeps its own password, and takes over the linked identity's username, email or phone where it has none. The others are listed in the report's `dropped_identifiers`, and the users whose linked password stops working in `requires_password_reset` and `linked_password_resets`.
 - `split`: each linked identity is imported as a user of its own, with its password, a target ID derived from the account's, and `app_metadata.linked_to` naming the account, to merge them later. `rollback` with the import report deletes these users too.
 
+### Keeping passwords a target can't import
+
+`lazy` leaves a password to be checked at the user's first sign-in instead of asking for a reset, on Ory Kratos, Auth0 and Cognito (Keycloak would need a Java provider and Firebase has no hook, so both refuse it):
+
+```yaml
+# mapping.yaml
+strategies:
+  hash.translate: {strategy: lazy}   # hash algorithms the target can't import
+  identity.linked: {strategy: lazy}  # linked identities' own passwords
+```
+
+`import` writes those accounts to `verifiers.jsonl` (`--verifiers`), which holds password hashes: keep it as secret as the users file, or `--encrypt` it. Serve it to the target's login hook over TLS:
+
+```sh
+export IAMIGRATE_VERIFIER_TOKEN=$(openssl rand -hex 32)
+iamigrate verifier serve --table ./export/verifiers.jsonl --migrated ./migrated.jsonl
+```
+
+- **Ory Kratos** imports the users without a password and asks its password migration web hook at first sign-in, then keeps the password:
+
+  ```yaml
+  # kratos.yml
+  selfservice:
+    methods:
+      password:
+        config:
+          migrate_hook:
+            enabled: true
+            config:
+              url: https://verifier.example.com/kratos
+              method: POST
+              auth: {type: api_key, config: {in: header, name: Authorization, value: "Bearer <token>"}}
+  ```
+
+- **Auth0** only asks for users it doesn't have, so those are not imported (the report lists them as `MIGRATES_AT_SIGN_IN`): give the database connection a custom database with **Import Users to Auth0** on, and this login script:
+
+  ```js
+  async function login(email, password, callback) {
+    const res = await fetch('https://verifier.example.com/auth0', {
+      method: 'POST',
+      headers: {Authorization: `Bearer ${configuration.VERIFIER_TOKEN}`, 'Content-Type': 'application/json'},
+      body: JSON.stringify({email, password}),
+    });
+    if (res.status === 401) return callback(new WrongUsernameOrPasswordError(email));
+    if (!res.ok) return callback(new Error(`verifier: ${res.status}`));
+    return callback(null, await res.json());
+  }
+  ```
+
+- **Cognito** likewise only asks for users it doesn't have. In a user migration Lambda trigger:
+
+  ```js
+  export const handler = async (event) => {
+    const res = await fetch('https://verifier.example.com/cognito', {
+      method: 'POST',
+      headers: {Authorization: `Bearer ${process.env.VERIFIER_TOKEN}`, 'Content-Type': 'application/json'},
+      body: JSON.stringify({userName: event.userName, password: event.request.password}),
+    });
+    if (!res.ok) throw new Error('Bad password');
+    Object.assign(event.response, await res.json());
+    return event;
+  };
+  ```
+
+To retire the verifier, `iamigrate verifier pending --table ./export/verifiers.jsonl --migrated ./migrated.jsonl` lists the accounts that haven't signed in yet: have them reset their password, then remove the hook.
+
 ## Migrating from a flat file
 
 ```sh

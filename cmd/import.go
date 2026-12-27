@@ -27,6 +27,7 @@ func newImportCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "import", Short: "Import CMF identities into a target"}
 	addHooksFlag(cmd)
 	addCryptoFlags(cmd)
+	cmd.PersistentFlags().String("verifiers", "", "verifiers.jsonl output path of the lazy strategies (default: alongside --in)")
 	cmd.AddCommand(newImportAuth0Cmd())
 	cmd.AddCommand(newImportKratosCmd())
 	cmd.AddCommand(newImportKeycloakCmd())
@@ -129,6 +130,9 @@ func newImportAuth0Cmd() *cobra.Command {
 			if err := storage.WriteFileAs(cmd.Context(), reportPath, b, storage.RoleReport); err != nil {
 				return err
 			}
+			if err := writeVerifiers(cmd, report, in); err != nil {
+				return err
+			}
 
 			recordImport(ctx, auth0.Name, report)
 			printImportSummary(cmd.OutOrStdout(), report, reportPath, upsert)
@@ -218,6 +222,9 @@ func newImportKratosCmd() *cobra.Command {
 			if err := storage.WriteFileAs(cmd.Context(), reportPath, b, storage.RoleReport); err != nil {
 				return err
 			}
+			if err := writeVerifiers(cmd, report, in); err != nil {
+				return err
+			}
 
 			recordImport(ctx, kratos.Name, report)
 			printImportSummary(cmd.OutOrStdout(), report, reportPath, false)
@@ -300,6 +307,9 @@ func newImportKeycloakCmd() *cobra.Command {
 			if err := storage.WriteFileAs(cmd.Context(), reportPath, b, storage.RoleReport); err != nil {
 				return err
 			}
+			if err := writeVerifiers(cmd, report, in); err != nil {
+				return err
+			}
 
 			recordImport(ctx, keycloak.Name, report)
 			printImportSummary(cmd.OutOrStdout(), report, reportPath, false)
@@ -379,6 +389,9 @@ func newImportFirebaseCmd() *cobra.Command {
 			if err := storage.WriteFileAs(cmd.Context(), reportPath, b, storage.RoleReport); err != nil {
 				return err
 			}
+			if err := writeVerifiers(cmd, report, in); err != nil {
+				return err
+			}
 
 			recordImport(ctx, firebase.Name, report)
 			printImportSummary(cmd.OutOrStdout(), report, reportPath, upsert)
@@ -456,6 +469,9 @@ func newImportCognitoCmd() *cobra.Command {
 				reportPath = storage.Join(storage.Dir(in), "import-report.json")
 			}
 			if err := storage.WriteFileAs(cmd.Context(), reportPath, b, storage.RoleReport); err != nil {
+				return err
+			}
+			if err := writeVerifiers(cmd, report, in); err != nil {
 				return err
 			}
 
