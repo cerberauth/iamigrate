@@ -350,6 +350,7 @@ iamigrate rollback devise --driver postgres --in ./export/users.cmf.jsonl.gz --r
 | Target | Passwords carried | Notes |
 |---|---|---|
 | `devise` | bcrypt | `config.pepper` must not be set: hashes from elsewhere don't have it. `confirmed_at`, `locked_at`, `provider` and `uid` are set when the table has them. Index `provider, uid` before a large import that links logins |
+| `laravel` | bcrypt, Argon2i and Argon2id | Argon2 needs `hashing.driver` set to it, or `HASH_VERIFY=false`. Emails are stored in lower case; a blocked user is soft deleted (`deleted_at`) |
 
 ## Migrating from an LDAP directory
 
