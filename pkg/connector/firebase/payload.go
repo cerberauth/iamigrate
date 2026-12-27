@@ -3,10 +3,12 @@ package firebase
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
+	"github.com/cerberauth/iamigrate/pkg/connector"
 	iamhash "github.com/cerberauth/iamigrate/pkg/hash"
 )
 
@@ -30,6 +32,34 @@ type account struct {
 
 type providerInfo struct {
 	ProviderID string `json:"providerId"`
+	// RawID is the user's ID at the provider.
+	RawID       string `json:"rawId,omitempty"`
+	Email       string `json:"email,omitempty"`
+	DisplayName string `json:"displayName,omitempty"`
+}
+
+// Sign-in providers that aren't federated ones.
+var localProviders = []string{"password", "phone"}
+
+// addFederated lists links as the account's sign-in providers.
+func addFederated(a *account, links []connector.FederatedLink) {
+	for _, l := range links {
+		a.ProviderUserInfo = append(a.ProviderUserInfo, providerInfo{
+			ProviderID: l.Provider, RawID: l.Subject, Email: a.Email, DisplayName: a.DisplayName,
+		})
+	}
+}
+
+// federatedIdentities are the federated sign-in providers of an exported
+// account.
+func federatedIdentities(a account) []cmf.LinkedIdentity {
+	var out []cmf.LinkedIdentity
+	for _, p := range a.ProviderUserInfo {
+		if p.RawID != "" && !slices.Contains(localProviders, p.ProviderID) {
+			out = append(out, cmf.LinkedIdentity{Kind: cmf.LinkFederated, Provider: p.ProviderID, Subject: p.RawID})
+		}
+	}
+	return out
 }
 
 // mfaEnrollment is one second factor. Phone factors carry their number in
@@ -142,6 +172,7 @@ func userFromAccount(a account, cfg *iamhash.FirebaseScryptConfig, sourceConnect
 		Profile:    cmf.Profile{Name: a.DisplayName, Picture: a.PhotoURL},
 		Provenance: cmf.Provenance{SourceConnector: sourceConnector, ExportedAt: time.Now().UTC()},
 	}
+	u.LinkedIdentities = federatedIdentities(a)
 	if a.Email != "" {
 		u.Emails = []cmf.Contact{{Value: a.Email, Verified: a.EmailVerified, Primary: true}}
 	}

@@ -128,6 +128,17 @@ Auth0 keeps several database credentials on one account by linking users. `impor
 
 A `federated` identity can't be created: Auth0 only makes that user at its first social login. The report lists them in `pending_links`, and each account names its own in `app_metadata.iamigrate_pending_links`. A post-login Action can then, on a social or enterprise login, find the database user whose hint names that connection and the person's ID there, and link the two with `POST /api/v2/users/{id}/identities`.
 
+### Social and enterprise logins
+
+Without its link, a user's first social login on the target creates a second account. Name the target's identity provider for each of the source's in `mapping.yaml`, and `import kratos`, `keycloak`, `cognito` or `firebase` attaches each `federated` linked identity to its user:
+
+```yaml
+providers:
+  google-oauth2: google   # the source's name: the target's ID or alias
+```
+
+A provider is never guessed: an identity whose provider isn't listed is reported in the import report's `pending_links`. Keycloak and Cognito providers are checked to exist before any user is imported; Firebase takes OAuth providers only; Cognito links at most five to a user. Exports from Kratos, Keycloak realm files and Firebase list social logins as linked identities too.
+
 ## Migrating from a flat file
 
 ```sh

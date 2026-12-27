@@ -176,8 +176,12 @@ func userFromIdentity(id identity, sourceConnector string) (cmf.User, string, er
 	u.AppMetadata = id.MetadataAdmin
 	u.UserMetadata = id.MetadataPublic
 
-	if cred, ok := id.Credentials["password"]; ok {
-		hashed, _ := cred.Config["hashed_password"].(string)
+	u.LinkedIdentities = federatedIdentities(id)
+
+	// Kratos lists a password credential with no hash for an identity that
+	// only signs in socially.
+	cred, ok := id.Credentials["password"]
+	if hashed, _ := cred.Config["hashed_password"].(string); ok && (hashed != "" || len(u.LinkedIdentities) == 0) {
 		if hashed == "" {
 			return cmf.User{}, "missing hashed_password on identity's password credential", nil
 		}

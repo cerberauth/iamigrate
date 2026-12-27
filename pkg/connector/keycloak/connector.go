@@ -262,6 +262,13 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 	tr := importprep.NewReader(ctx, r, applier)
 	var report connector.ImportReport
 	bar := progress.FromContext(ctx)
+	if err := c.checkProviders(ctx, m.Providers); err != nil {
+		return report, err
+	}
+	// The federated identities of the batch's users, by source ID.
+	links := map[string][]connector.FederatedLink{}
+	unmapped := map[string][]connector.PendingLink{}
+	userNames := map[string]string{}
 
 	for {
 		select {
@@ -293,6 +300,8 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 				continue
 			}
 			applyFields(&rep, p.Fields)
+			links[p.User.SourceID], unmapped[p.User.SourceID] = connector.FederatedLinks(p.User, m.Providers)
+			userNames[p.User.SourceID] = rep.Username
 			sources, bodies, allFlags = append(sources, p.User.SourceID), append(bodies, rep), append(allFlags, flags)
 		}
 		if bodies, err = applier.Payloads(ctx, sources, bodies); err != nil {
@@ -333,6 +342,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 			}
 
 			report.Succeeded = append(report.Succeeded, source)
+			report.PendingLinks = append(report.PendingLinks, unmapped[source]...)
 			// Keycloak generates the user's ID, and names it only in the
 			// Location of the new user.
 			if loc := h.Get("Location"); loc != "" {
@@ -340,6 +350,9 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 			}
 			if targetID != "" {
 				report.SetTargetID(source, targetID)
+				if err := c.link(ctx, targetID, userNames[source], links[source]); err != nil {
+					report.Failed = append(report.Failed, connector.ImportError{SourceID: source, Code: connector.LinkFailedCode, Message: err.Error()})
+				}
 			}
 			flags := allFlags[i]
 			if flags.requiresPasswordReset {

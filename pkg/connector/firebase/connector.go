@@ -261,6 +261,8 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 
 	var order []iamhash.FirebaseHashParams
 	batches := map[iamhash.FirebaseHashParams]*pendingBatch{}
+	// The federated identities no provider is named for, by source ID.
+	pending := map[string][]connector.PendingLink{}
 
 	for {
 		select {
@@ -292,6 +294,12 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 			continue
 		}
 
+		links, unmapped := connector.FederatedLinks(u, m.Providers)
+		addFederated(&a, links)
+		if len(unmapped) > 0 {
+			pending[u.SourceID] = unmapped
+		}
+
 		b, ok := batches[params]
 		if !ok {
 			b = &pendingBatch{params: params}
@@ -316,6 +324,9 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 				return report, err
 			}
 		}
+	}
+	for _, id := range report.Succeeded {
+		report.PendingLinks = append(report.PendingLinks, pending[id]...)
 	}
 	report.Skipped = append(report.Skipped, tr.Skipped()...)
 	return report, nil

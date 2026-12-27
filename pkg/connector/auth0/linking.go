@@ -32,9 +32,8 @@ const pendingLinksKey = "iamigrate_pending_links"
 // import record of a linked identity is tracked by.
 const linkedKeySeparator = "\x00linked\x00"
 
-// LinkFailedCode is the ImportError code for a linked identity that wasn't
-// imported or linked: its account is imported without it.
-const LinkFailedCode = "LINKED_IDENTITY_FAILED"
+// LinkFailedCode is connector.LinkFailedCode.
+const LinkFailedCode = connector.LinkFailedCode
 
 // linkedUserID is the user_id of the index-th linked identity of the user
 // with user_id primary, the same on every run.
@@ -137,6 +136,7 @@ func foldLinked(report *connector.ImportReport, links []link) []link {
 		})
 	}
 	report.Failed = failed
+	report.PendingLinks = slices.DeleteFunc(report.PendingLinks, func(l connector.PendingLink) bool { return !there[l.SourceID] })
 
 	isLinked := func(id string) bool { return strings.Contains(id, linkedKeySeparator) }
 	report.Succeeded = slices.DeleteFunc(report.Succeeded, isLinked)

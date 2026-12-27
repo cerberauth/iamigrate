@@ -61,6 +61,9 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 	tr := importprep.NewReader(ctx, r, applier)
 	var report connector.ImportReport
 	bar := progress.FromContext(ctx)
+	if err := c.checkProviders(ctx, m.Providers); err != nil {
+		return report, err
+	}
 
 	for {
 		select {
@@ -83,6 +86,9 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 		var bodies []any
 		var allFlags []userFlags
 		var blocked []bool
+		links := map[string][]connector.FederatedLink{}
+		unmapped := map[string][]connector.PendingLink{}
+		usernames := map[string]string{}
 		for _, p := range batch {
 			bar.Add(1)
 			req, flags, err := buildUser(p.User, c.Client.UserPoolID)
@@ -95,6 +101,8 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 				})
 				continue
 			}
+			links[p.User.SourceID], unmapped[p.User.SourceID] = connector.FederatedLinks(p.User, m.Providers)
+			usernames[p.User.SourceID] = req.Username
 			sources, bodies = append(sources, p.User.SourceID), append(bodies, req)
 			allFlags, blocked = append(allFlags, flags), append(blocked, p.User.Blocked)
 		}
@@ -116,6 +124,10 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 			}
 
 			report.Succeeded = append(report.Succeeded, source)
+			report.PendingLinks = append(report.PendingLinks, unmapped[source]...)
+			if err := c.link(ctx, usernames[source], links[source]); err != nil {
+				report.Failed = append(report.Failed, connector.ImportError{SourceID: source, Code: connector.LinkFailedCode, Message: err.Error()})
+			}
 			if sub != "" {
 				report.SetTargetID(source, sub)
 			}
