@@ -13,6 +13,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
+	"github.com/cerberauth/iamigrate/pkg/importprep"
 	"github.com/cerberauth/iamigrate/pkg/storage"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -186,6 +187,15 @@ func rollbackRequests(ctx context.Context, in string, importReport *connector.Im
 			req.TargetID = importReport.TargetIDs[u.SourceID]
 		}
 		reqs = append(reqs, req)
+		// The users identity.linked split from this one, when the import
+		// report says they were imported.
+		if importReport != nil {
+			for _, s := range importprep.SplitSourceIDs(u, "") {
+				if succeeded[s.SourceID] {
+					reqs = append(reqs, connector.DeleteRequest{User: s, TargetID: importReport.TargetIDs[s.SourceID]})
+				}
+			}
+		}
 	}
 }
 

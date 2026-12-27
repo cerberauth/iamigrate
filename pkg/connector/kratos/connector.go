@@ -228,7 +228,7 @@ func indexOf(s, sub string) int {
 
 // Import creates one Kratos identity per CMF user via the Admin API.
 func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping, opts connector.ImportOptions) (connector.ImportReport, error) {
-	applier, err := importprep.New(m, c.CheckTargetField, hooks.FromContext(ctx), importprep.WithPrimaryIdentifiers(c.Capabilities().PrimaryIdentifiers))
+	applier, err := importprep.New(m, c.CheckTargetField, hooks.FromContext(ctx), importprep.WithPrimaryIdentifiers(c.Capabilities().PrimaryIdentifiers), importprep.WithTarget(Name))
 	if err != nil {
 		return connector.ImportReport{}, err
 	}
@@ -329,7 +329,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 		}
 	}
 
-	report.Skipped = append(report.Skipped, tr.Skipped()...)
+	tr.Report(&report)
 	return report, nil
 }
 

@@ -103,7 +103,7 @@ func newImportAuth0Cmd() *cobra.Command {
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
 			bar.Stage("importing users", countUsers(cmd.Context(), bar, in))
-			if err := checkImportMapping(m, auth0.Name); err != nil {
+			if err := checkImportMapping(cmd.Context(), m, auth0.Name, in); err != nil {
 				return err
 			}
 			if opts.ConnectionID, err = lifecycle.ImportBefore(ctx, auth0.Name, opts.ConnectionID, upsert); err != nil {
@@ -191,7 +191,7 @@ func newImportKratosCmd() *cobra.Command {
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
 			bar.Stage("importing users", countUsers(cmd.Context(), bar, in))
-			if err := checkImportMapping(m, kratos.Name); err != nil {
+			if err := checkImportMapping(cmd.Context(), m, kratos.Name, in); err != nil {
 				return err
 			}
 			upsert = importprep.Upsert(m, upsert)
@@ -272,7 +272,7 @@ func newImportKeycloakCmd() *cobra.Command {
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
 			bar.Stage("importing users", countUsers(cmd.Context(), bar, in))
-			if err := checkImportMapping(m, keycloak.Name); err != nil {
+			if err := checkImportMapping(cmd.Context(), m, keycloak.Name, in); err != nil {
 				return err
 			}
 			upsert = importprep.Upsert(m, upsert)
@@ -353,7 +353,7 @@ func newImportFirebaseCmd() *cobra.Command {
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
 			bar.Stage("importing users", countUsers(cmd.Context(), bar, in))
-			if err := checkImportMapping(m, firebase.Name); err != nil {
+			if err := checkImportMapping(cmd.Context(), m, firebase.Name, in); err != nil {
 				return err
 			}
 			if _, err := lifecycle.ImportBefore(ctx, firebase.Name, "", upsert); err != nil {
@@ -432,7 +432,7 @@ func newImportCognitoCmd() *cobra.Command {
 			ctx, bar := startProgress(cmd)
 			defer bar.Done()
 			bar.Stage("importing users", countUsers(cmd.Context(), bar, in))
-			if err := checkImportMapping(m, cognito.Name); err != nil {
+			if err := checkImportMapping(cmd.Context(), m, cognito.Name, in); err != nil {
 				return err
 			}
 			if _, err := lifecycle.ImportBefore(ctx, cognito.Name, "", upsert); err != nil {

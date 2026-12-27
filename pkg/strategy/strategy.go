@@ -37,6 +37,15 @@ const (
 	IdentityPrimary  = "identity.primary"
 	MetadataPlace    = "metadata.place"
 	ImportConflict   = "import.conflict"
+	IdentityLinked   = "identity.linked"
+)
+
+// Built-in alternatives of identity.linked: what becomes of a user's local
+// linked identities on a target that can't attach a second credential. It has
+// no default.
+const (
+	LinkedPrimaryPassword = "primary_password"
+	LinkedSplit           = "split"
 )
 
 // Built-in alternatives of identity.primary: which kind of identifier is
@@ -75,6 +84,7 @@ var configurable = map[string][]string{
 	IdentityPrimary:  {PrimaryEmailFirst, PrimaryUsernameFirst, PrimaryPhoneFirst},
 	MetadataPlace:    nil,
 	ImportConflict:   nil,
+	IdentityLinked:   {LinkedPrimaryPassword, LinkedSplit},
 }
 
 // Check checks m's `strategies`, `metadata` and `conflict` sections
@@ -90,6 +100,8 @@ func Check(m mapping.Mapping) error {
 			return fmt.Errorf("mapping: strategies: unknown strategy %q", name)
 		}
 		switch {
+		case name == IdentityLinked && ref.Handler != "":
+			return fmt.Errorf("mapping: strategies: %s takes no handler", name)
 		case ref.Handler != "" && ref.Strategy != "":
 			return fmt.Errorf("mapping: strategies: %s: set either strategy or handler, not both", name)
 		case ref.Handler == "" && ref.Strategy == "":

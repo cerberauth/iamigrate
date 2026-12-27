@@ -332,6 +332,12 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 		return err
 	}
 	memberships, problems := validate.NewDirectoryChecker(dir.Organizations, dir.Roles, caps)
+	var m mapping.Mapping
+	if p := j.Params[ParamMapping]; p != "" {
+		if m, err = mapping.Load(p); err != nil {
+			return err
+		}
+	}
 	dups := validate.NewDupTracker()
 	targetIDs := ids.NewChecker(idStrategy, tc.Name(), caps)
 	for {
@@ -345,10 +351,15 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 		if err != nil {
 			return err
 		}
-		problems = append(problems, validate.CheckUser(u, caps)...)
-		problems = append(problems, tc.ValidateUser(u)...)
+		for _, iu := range importprep.Imported(u, m, tc.Name(), caps) {
+			problems = append(problems, validate.CheckUser(iu, caps)...)
+			problems = append(problems, tc.ValidateUser(iu)...)
+		}
 		problems = append(problems, dups.Check(u)...)
 		problems = append(problems, memberships.Check(u)...)
+		if p, ok := importprep.LinkedProblem(u, m, caps); ok {
+			problems = append(problems, p)
+		}
 		problems = append(problems, targetIDs.Check(u)...)
 		ps, err := hooked.Add(ctx, u)
 		if err != nil {
@@ -374,6 +385,17 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 		return fmt.Errorf("validate failed: %d problem(s) found", len(problems))
 	}
 	return nil
+}
+
+// checkLinked fails an import whose users have linked identities nothing
+// says what to do with.
+func checkLinked(ctx context.Context, j *Job, m mapping.Mapping, tc connector.TargetConnector) error {
+	r, closeFn, err := openUsers(ctx, j)
+	if err != nil {
+		return err
+	}
+	defer closeFn()
+	return importprep.CheckLinked(r, m, tc.Capabilities())
 }
 
 func (c Connectors) importUsers(ctx context.Context, j *Job) error {
@@ -405,6 +427,9 @@ func (c Connectors) importUsers(ctx context.Context, j *Job) error {
 		return err
 	}
 	upsert = importprep.Upsert(m, upsert)
+	if err := checkLinked(ctx, j, m, tc); err != nil {
+		return err
+	}
 	if c.ResolveConnection != nil {
 		if m.ConnectionID, err = c.ResolveConnection(ctx, j, m.ConnectionID); err != nil {
 			return err

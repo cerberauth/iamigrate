@@ -15,7 +15,7 @@ import (
 )
 
 // importStrategies are the strategies an Applier runs.
-var importStrategies = []string{strategy.ImportUser, strategy.IdentityPrimary, strategy.HashTranslate, strategy.MFATranslate, strategy.MetadataPlace, strategy.ImportPayload}
+var importStrategies = []string{strategy.ImportUser, strategy.IdentityLinked, strategy.IdentityPrimary, strategy.HashTranslate, strategy.MFATranslate, strategy.MetadataPlace, strategy.ImportPayload}
 
 // routeDrop is the metadata route destination that leaves a key out.
 const routeDrop = "drop"
@@ -42,6 +42,7 @@ func (a *Applier) prepare(ctx context.Context, users []cmf.User) ([]cmf.User, []
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	users = a.linked(users)
 	if err := a.identityPrimary(ctx, users); err != nil {
 		return nil, nil, nil, err
 	}

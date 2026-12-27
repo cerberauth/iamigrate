@@ -161,6 +161,8 @@ func ResolveConflicts(ctx context.Context, m mapping.Mapping, target connector.T
 			report.SetTargetID(src, id)
 		}
 		report.PendingLinks = append(report.PendingLinks, sub.PendingLinks...)
+		report.LinkedPasswordResets = append(report.LinkedPasswordResets, sub.LinkedPasswordResets...)
+		report.DroppedIdentifiers = append(report.DroppedIdentifiers, sub.DroppedIdentifiers...)
 		report.RequiresPasswordReset = append(report.RequiresPasswordReset, sub.RequiresPasswordReset...)
 		report.RequiresReenrollment = append(report.RequiresReenrollment, sub.RequiresReenrollment...)
 		report.RequiresRecoveryCodeRegen = append(report.RequiresRecoveryCodeRegen, sub.RequiresRecoveryCodeRegen...)

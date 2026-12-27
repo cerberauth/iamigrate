@@ -48,6 +48,12 @@ type Applier struct {
 	// identifiers are the kinds of identifier the target can make a user's
 	// primary one, for identity.primary.
 	identifiers []cmf.Identifier
+	// target, nativeLinking, resets and droppedIdentifiers are
+	// identity.linked's (see linked.go).
+	target             string
+	nativeLinking      bool
+	resets             []connector.PendingReset
+	droppedIdentifiers []connector.DroppedIdentifier
 }
 
 // Option sets how an Applier is built.
@@ -85,7 +91,7 @@ func New(m mapping.Mapping, check func(path string) error, d *hooks.Dispatcher, 
 	for _, n := range importStrategies {
 		delegated = delegated || set.Delegated(n)
 	}
-	if len(m.TargetFields) == 0 && len(m.Metadata) == 0 && !delegated && !set.Configured(strategy.IdentityPrimary) {
+	if len(m.TargetFields) == 0 && len(m.Metadata) == 0 && !delegated && !set.Configured(strategy.IdentityPrimary) && !set.Configured(strategy.IdentityLinked) {
 		return nil, nil
 	}
 	reg, err := transform.New(m, transform.ImportHook, d)

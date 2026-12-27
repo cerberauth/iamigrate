@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -249,4 +250,15 @@ func uuidV5(ns [16]byte, name string) string {
 	u[8] = u[8]&0x3f | 0x80
 	b := hex.EncodeToString(u[:])
 	return b[0:8] + "-" + b[8:12] + "-" + b[12:16] + "-" + b[16:20] + "-" + b[20:32]
+}
+
+// Linked is the ID of the n-th user split from the linked identities of the
+// user with target ID primary: a version 5 UUID in primary's namespace when
+// primary is a UUID, else primary with "_linked_<n>" appended.
+func Linked(primary string, n int) string {
+	suffix := "linked_" + strconv.Itoa(n)
+	if ns, err := parseUUID(primary); err == nil {
+		return uuidV5(ns, suffix)
+	}
+	return primary + "_" + suffix
 }
