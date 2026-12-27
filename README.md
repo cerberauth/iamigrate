@@ -312,6 +312,7 @@ A password hashed in a way iamigrate can't carry is kept as non-portable, and it
 | `nextcloud`, `owncloud` | versioned bcrypt and Argon2, SHA-1 | legacy bcrypt peppered with `passwordsalt` |
 | `gitlab` (identities linked) | bcrypt, PBKDF2-SHA512 (FIPS) | |
 | `gitea`, `forgejo` (external logins linked) | PBKDF2, Argon2, scrypt, bcrypt | |
+| `suitecrm` | unsalted MD5 | bcrypt over the password's MD5 |
 
 ## Migrating from an LDAP directory
 
