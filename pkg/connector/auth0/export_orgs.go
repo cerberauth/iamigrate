@@ -160,7 +160,7 @@ func (d *directory) readOrganizations(ctx context.Context, client *Client, limit
 // readMembers adds org's members, with the roles each has in it, to their
 // memberships.
 func (d *directory) readMembers(ctx context.Context, client *Client, limiter *rateLimiter, org cmf.Organization) error {
-	return checkpoint(url.Values{"fields": {keyUserID + ",roles"}, "include_fields": {strconv.FormatBool(true)}}, func(query string) (string, error) {
+	return checkpoint(url.Values{queryFields: {keyUserID + ",roles"}, "include_fields": {strconv.FormatBool(true)}}, func(query string) (string, error) {
 		var out struct {
 			Members []struct {
 				UserID string `json:"user_id"`

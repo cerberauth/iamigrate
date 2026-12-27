@@ -23,7 +23,7 @@ type Connection struct {
 // or several. Either way the token needs the read:connections scope; a
 // token without it can still import when given the connection ID directly.
 func ResolveConnectionID(ctx context.Context, client *Client, name string) (string, error) {
-	q := url.Values{"strategy": {"auth0"}, "per_page": {"100"}, "fields": {"id,name"}}
+	q := url.Values{"strategy": {"auth0"}, "per_page": {"100"}, queryFields: {"id,name"}}
 	if name != "" {
 		q.Set("name", name)
 	}

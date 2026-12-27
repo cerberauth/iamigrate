@@ -297,6 +297,8 @@ iamigrate export --source auth0 --fields email,email_verified,given_name,family_
 
 `--with-organizations` also exports the tenant's organizations and roles, to `organizations.cmf.jsonl` and `roles.cmf.jsonl` next to the users file, and each user's memberships and global roles, so `import` recreates them on a target with organizations and roles. It needs the `read:organizations`, `read:organization_members`, `read:organization_member_roles`, `read:roles` and `read:role_members` scopes, and waits out the Management API's rate limits. A job takes `--export-organizations true`.
 
+Accounts linked into a user come out as its [linked identities](#linked-identities): database and passwordless accounts as `local` ones, social and enterprise logins as `federated` ones, their `provider` the connection's name. They are read from the `identities` field; when the export job doesn't return it whole, iamigrate reads it user by user, within the Management API's rate limits. In a password hash export from Auth0 support, a linked account's hash goes into the `password` of its linked identity, matched on `source_id`.
+
 ## Exporting from Azure AD B2C
 
 Azure AD B2C is a source only: `export --source azure-ad-b2c` pages through a
