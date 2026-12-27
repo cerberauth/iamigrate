@@ -109,6 +109,8 @@ iamigrate set-passwords --in ./export/users.cmf.jsonl.gz --out ./export/users-wi
   --hash bcrypt:cost=10 --passwords-out ./passwords.csv
 ```
 
+A password no target can be given (`portable: false`, such as a hash in a format the source can't carry) isn't a `validate` problem: it counts the users concerned, and `import` creates them without it and lists them in `requires_password_reset`.
+
 ## Linked identities
 
 A CMF user's own fields are their primary identity. `linked_identities` (CMF 1.1; 1.0 files are still read) lists the other ways they sign in to the same account: `local` ones, with their own identifiers and password, and `federated` ones, naming a `provider` and the person's `subject` there.
@@ -333,7 +335,7 @@ iamigrate import scim --url https://other.example.com/scim/v2 --in ./export/user
 iamigrate diff scim --url https://other.example.com/scim/v2 --in ./export/users.cmf.jsonl.gz
 ```
 
-- SCIM never returns passwords, and takes no hash: exported users have none, `validate` reports the passwords of a file as non-portable, and `import` creates users without one and lists them in `requires_password_reset`.
+- SCIM never returns passwords, and takes no hash: exported users have none, `validate` reports the passwords of a file as unsupported, and `import` creates users without one and lists them in `requires_password_reset`.
 - Core and enterprise attributes map to CMF; the others, extensions included, are kept in `app_metadata`, and `externalId` as `app_metadata.external_id`. `active: false` is `blocked`. On import, only the enterprise attributes of `app_metadata` are sent: SCIM has no place for the others.
 - `--groups-as organizations|roles|none` says what groups become; nested groups aren't followed. On import, organizations and roles are both created as groups, their `externalId` telling them apart, and `--upsert` replaces users the provider has.
 
