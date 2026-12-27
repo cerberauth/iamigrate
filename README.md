@@ -305,6 +305,7 @@ A password hashed in a way iamigrate can't carry is kept as non-portable, and it
 | `mediawiki` (1.24 and later; blocks aren't read) | PBKDF2, bcrypt, Argon2, `:A:` MD5 | salted `:B:` and layered hashes |
 | `prestashop` | bcrypt, and MD5 with the shop's `_COOKIE_KEY_` in `--app-secret` or `$APP_SECRET` | MD5 without the key |
 | `opencart` | bcrypt, Argon2, MD5 | salted SHA-1 of OpenCart 2 and 3 |
+| `medusa` (customers with an account, their other providers linked; PostgreSQL) | none | its scrypt-kdf hashes |
 
 ## Migrating from an LDAP directory
 
