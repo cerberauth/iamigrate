@@ -1,0 +1,23 @@
+# Disposable SQL Server for the gated live test of the sql source's sqlserver
+# driver (pkg/connector/sqlsource/sqlserver/live_test.go), which creates and
+# drops its own database.
+#
+# Usage:
+#   docker compose -f .docker/sqlserver/docker-compose.yml up --wait
+#   SQLSERVER_DSN='sqlserver://sa:Iamigrate-Passw0rd@127.0.0.1:1433?encrypt=true&TrustServerCertificate=true' \
+#     go test ./pkg/connector/sqlsource/sqlserver/... -run TestLiveSQLServer
+#   docker compose -f .docker/sqlserver/docker-compose.yml down -v
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:${SQLSERVER_VERSION:-2025-latest} # renovate: datasource=docker depName=mcr.microsoft.com/mssql/server
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=Iamigrate-Passw0rd
+      - MSSQL_PID=Developer
+    ports:
+      - "127.0.0.1:1433:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S 127.0.0.1 -U sa -P Iamigrate-Passw0rd -b -Q 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
