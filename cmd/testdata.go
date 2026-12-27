@@ -24,6 +24,7 @@ func newTestdataGenerateCmd() *cobra.Command {
 		hashSpecs   []string
 		mfaSpecs    []string
 		idSpecs     []string
+		linkedSpecs []string
 		locale      string
 		seed        int64
 		outDir      string
@@ -54,6 +55,14 @@ func newTestdataGenerateCmd() *cobra.Command {
 				}
 				mfas = append(mfas, spec)
 			}
+			var linked []fixture.LinkedSpec
+			for _, s := range linkedSpecs {
+				spec, err := fixture.ParseLinkedSpec(s)
+				if err != nil {
+					return err
+				}
+				linked = append(linked, spec)
+			}
 			var identifiers []fixture.IdentifierSpec
 			for _, s := range idSpecs {
 				spec, err := fixture.ParseIdentifierSpec(s)
@@ -76,6 +85,7 @@ func newTestdataGenerateCmd() *cobra.Command {
 				Count:         count,
 				Hashes:        hashes,
 				MFAs:          mfas,
+				Linked:        linked,
 				Identifiers:   identifiers,
 				Locale:        locale,
 				Seed:          seed,
@@ -131,6 +141,7 @@ func newTestdataGenerateCmd() *cobra.Command {
 	cmd.Flags().IntVar(&count, "count", 100, "number of synthetic users to generate")
 	cmd.Flags().StringArrayVar(&hashSpecs, "hash", nil, "repeatable: <algo>:<params>, e.g. bcrypt:cost=10")
 	cmd.Flags().StringArrayVar(&mfaSpecs, "mfa", nil, "repeatable: <type>:rate=<0-1>, e.g. totp:rate=0.3")
+	cmd.Flags().StringArrayVar(&linkedSpecs, "linked", nil, "repeatable: <kind>:rate=<0-1> with kind local|federated, to give users linked identities, e.g. local:rate=0.2")
 	cmd.Flags().StringArrayVar(&idSpecs, "identifier", nil, "repeatable: login identifiers per user, <kind>[+<kind>...] with kind email|username|phone, e.g. username or email+phone; spread round-robin (default email)")
 	cmd.Flags().StringVar(&locale, "locale", "en", "locale passed to the fake-data generator")
 	cmd.Flags().Int64Var(&seed, "seed", 1, "seed for deterministic output")

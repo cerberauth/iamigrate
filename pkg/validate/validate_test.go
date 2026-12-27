@@ -132,3 +132,23 @@ func TestDirectoryChecker(t *testing.T) {
 
 	require.Empty(t, d.Check(cmf.User{SourceID: "u2"}))
 }
+
+func TestDupTrackerLinkedIdentities(t *testing.T) {
+	d := NewDupTracker()
+	email := func(v string) []cmf.Contact { return []cmf.Contact{{Value: v}} }
+	require.Empty(t, d.Check(cmf.User{SourceID: "u1", Emails: email("a@example.com"), LinkedIdentities: []cmf.LinkedIdentity{
+		{Kind: cmf.LinkLocal, Emails: email("A@example.com")}, // its own account's
+		{Kind: cmf.LinkLocal, Emails: email("b@example.com"), Username: "bee"},
+		{Kind: cmf.LinkFederated, Provider: "google", Subject: "1"},
+	}}))
+	problems := d.Check(cmf.User{SourceID: "u2", Username: "bee", LinkedIdentities: []cmf.LinkedIdentity{
+		{Kind: cmf.LinkLocal, Emails: email("b@example.com")},
+		{Kind: cmf.LinkFederated, Provider: "google", Subject: "1"},
+		{Kind: cmf.LinkFederated, Provider: "github", Subject: "1"},
+	}})
+	var fields []string
+	for _, p := range problems {
+		fields = append(fields, p.Field)
+	}
+	require.Equal(t, []string{"username", "linked_identities.emails", "linked_identities.subject"}, fields)
+}

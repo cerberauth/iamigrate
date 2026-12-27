@@ -123,6 +123,17 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 		if ids.has(IdentifierPhone) {
 			entry.Phone = phone
 		}
+		for _, l := range opts.Linked {
+			if f.Float64Range(0, 1) > l.Rate {
+				continue
+			}
+			linked, key, err := generateLinked(f, l.Kind, spec, emails, given, family)
+			if err != nil {
+				return manifest, fmt.Errorf("fixture: generating a linked identity for %s: %w", sourceID, err)
+			}
+			u.LinkedIdentities = append(u.LinkedIdentities, linked)
+			entry.Linked = append(entry.Linked, key)
+		}
 		if err := w.WriteUser(u); err != nil {
 			return manifest, fmt.Errorf("fixture: writing user %s: %w", sourceID, err)
 		}
@@ -141,6 +152,34 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	}
 
 	return manifest, nil
+}
+
+// fixtureProvider is the provider of generated federated identities.
+const fixtureProvider = "google-oauth2"
+
+// generateLinked returns a linked identity of the kind, a local one with its
+// own email and password hashed as spec says, and its answer key.
+func generateLinked(f *gofakeit.Faker, kind cmf.LinkKind, spec HashSpec, emails map[string]bool, given, family string) (cmf.LinkedIdentity, AnswerKeyLinked, error) {
+	if kind == cmf.LinkFederated {
+		subject := f.DigitN(21)
+		return cmf.LinkedIdentity{Kind: kind, Provider: fixtureProvider, Subject: subject},
+			AnswerKeyLinked{Kind: kind, Provider: fixtureProvider, Subject: subject}, nil
+	}
+	sourceID, err := randomSourceID()
+	if err != nil {
+		return cmf.LinkedIdentity{}, AnswerKeyLinked{}, err
+	}
+	email := uniqueEmail(f, emails, given, family)
+	password := f.Password(true, true, true, true, false, 16)
+	pw, err := generatePassword(spec, password)
+	if err != nil {
+		return cmf.LinkedIdentity{}, AnswerKeyLinked{}, err
+	}
+	return cmf.LinkedIdentity{
+			Kind: kind, SourceID: sourceID, Password: &pw,
+			Emails: []cmf.Contact{{Value: email, Verified: true, Primary: true}},
+		},
+		AnswerKeyLinked{Kind: kind, SourceID: sourceID, Email: email, Password: password}, nil
 }
 
 // phoneContacts returns the user's phone contact when phone is one of their

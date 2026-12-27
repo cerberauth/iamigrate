@@ -41,6 +41,7 @@ type DupTracker struct {
 	emails    map[string]string
 	usernames map[string]string
 	phones    map[string]string
+	federated map[string]string
 }
 
 // NewDupTracker returns an empty DupTracker.
@@ -49,6 +50,7 @@ func NewDupTracker() *DupTracker {
 		emails:    map[string]string{},
 		usernames: map[string]string{},
 		phones:    map[string]string{},
+		federated: map[string]string{},
 	}
 }
 
@@ -85,6 +87,42 @@ func (d *DupTracker) Check(u cmf.User) []connector.Problem {
 			})
 		} else {
 			d.phones[p.Value] = u.SourceID
+		}
+	}
+	return append(problems, d.checkLinked(u)...)
+}
+
+// checkLinked reports the identifiers and federated identities of u's linked
+// identities that another user already has. A linked identity sharing one
+// with its own account is no problem.
+func (d *DupTracker) checkLinked(u cmf.User) []connector.Problem {
+	var problems []connector.Problem
+	seen := func(m map[string]string, field, key, value string) {
+		first, ok := m[key]
+		if !ok {
+			m[key] = u.SourceID
+			return
+		}
+		if first != u.SourceID {
+			problems = append(problems, connector.Problem{
+				SourceID: u.SourceID, Field: field,
+				Rule: fmt.Sprintf("duplicate of %s within file", first), Value: value,
+			})
+		}
+	}
+	for _, l := range u.LinkedIdentities {
+		if l.Kind == cmf.LinkFederated {
+			seen(d.federated, "linked_identities.subject", l.Provider+"\x00"+l.Subject, l.Provider+":"+l.Subject)
+			continue
+		}
+		for _, e := range l.Emails {
+			seen(d.emails, "linked_identities.emails", strings.ToLower(e.Value), e.Value)
+		}
+		for _, p := range l.Phones {
+			seen(d.phones, "linked_identities.phones", p.Value, p.Value)
+		}
+		if l.Username != "" {
+			seen(d.usernames, "linked_identities.username", l.Username, l.Username)
 		}
 	}
 	return problems

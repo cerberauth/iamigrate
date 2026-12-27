@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://cerberauth.com/iamigrate/schema/user-1.0.json",
-  "title": "CMF User (v1.0)",
+  "$id": "https://cerberauth.com/iamigrate/schema/user-1.1.json",
+  "title": "CMF User (v1.1)",
   "type": "object",
   "required": ["cmf_version", "source_id", "profile", "provenance"],
   "properties": {
@@ -12,8 +12,41 @@
     "username": { "type": "string" },
     "profile": { "type": "object" },
     "blocked": { "type": "boolean" },
+    "password": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/password" }] },
+    "mfa_factors": { "$ref": "#/$defs/mfa_factors" },
+    "app_metadata": { "type": "object" },
+    "user_metadata": { "type": "object" },
+    "roles": { "type": "array", "items": { "type": "string" } },
+    "global_roles": { "type": "array", "items": { "type": "string" } },
+    "target_ids": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "memberships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["organization"],
+        "properties": {
+          "organization": { "type": "string" },
+          "roles": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "linked_identities": { "type": "array", "items": { "$ref": "#/$defs/linked_identity" } },
+    "provenance": {
+      "type": "object",
+      "required": ["source_connector", "exported_at"],
+      "properties": {
+        "source_connector": { "type": "string" },
+        "exported_at": { "type": "string" },
+        "source_record_hash": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
     "password": {
-      "type": ["object", "null"],
+      "type": "object",
       "required": ["algorithm", "hash", "portable"],
       "properties": {
         "algorithm": {
@@ -64,36 +97,37 @@
         }
       }
     },
-    "app_metadata": { "type": "object" },
-    "user_metadata": { "type": "object" },
-    "roles": { "type": "array", "items": { "type": "string" } },
-    "global_roles": { "type": "array", "items": { "type": "string" } },
-    "target_ids": {
+    "linked_identity": {
       "type": "object",
-      "additionalProperties": { "type": "string", "minLength": 1 }
-    },
-    "memberships": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["organization"],
-        "properties": {
-          "organization": { "type": "string" },
-          "roles": { "type": "array", "items": { "type": "string" } }
-        }
-      }
-    },
-    "provenance": {
-      "type": "object",
-      "required": ["source_connector", "exported_at"],
+      "required": ["kind"],
       "properties": {
-        "source_connector": { "type": "string" },
-        "exported_at": { "type": "string" },
-        "source_record_hash": { "type": "string" }
-      }
-    }
-  },
-  "$defs": {
+        "kind": { "enum": ["local", "federated"] },
+        "source_id": { "type": "string" },
+        "emails": { "type": "array", "items": { "$ref": "#/$defs/contact" } },
+        "phones": { "type": "array", "items": { "$ref": "#/$defs/contact" } },
+        "username": { "type": "string" },
+        "password": { "$ref": "#/$defs/password" },
+        "mfa_factors": { "$ref": "#/$defs/mfa_factors" },
+        "provider": { "type": "string", "minLength": 1 },
+        "subject": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "local" } } },
+          "then": {
+            "anyOf": [
+              { "required": ["emails"], "properties": { "emails": { "minItems": 1 } } },
+              { "required": ["phones"], "properties": { "phones": { "minItems": 1 } } },
+              { "required": ["username"], "properties": { "username": { "minLength": 1 } } }
+            ]
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "federated" } } },
+          "then": { "required": ["provider", "subject"] }
+        }
+      ]
+    },
     "contact": {
       "type": "object",
       "required": ["value"],

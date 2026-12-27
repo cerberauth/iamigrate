@@ -232,3 +232,34 @@ func TestExportFailsWhenPhoneIdentifiersRunOut(t *testing.T) {
 	_, err := fixture.New().Export(context.Background(), cmf.NewWriter(io.Discard), opts)
 	require.ErrorContains(t, err, "fictional phone numbers")
 }
+
+func TestExportLinkedIdentities(t *testing.T) {
+	spec, err := fixture.ParseLinkedSpec("local:rate=1")
+	require.NoError(t, err)
+	federated, err := fixture.ParseLinkedSpec("federated:rate=1")
+	require.NoError(t, err)
+	for _, bad := range []string{"local", "other:rate=1", "local:rate=2", "local:1"} {
+		_, err := fixture.ParseLinkedSpec(bad)
+		require.Error(t, err, bad)
+	}
+
+	var buf bytes.Buffer
+	w := cmf.NewWriter(&buf)
+	_, err = fixture.New().Export(context.Background(), w, fixture.ExportOptions{
+		Count: 2, Seed: 1,
+		Hashes: []fixture.HashSpec{{Algorithm: cmf.AlgBcrypt, Params: map[string]string{"cost": "4"}}},
+		Linked: []fixture.LinkedSpec{spec, federated},
+	})
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	r, err := cmf.NewReader(&buf)
+	require.NoError(t, err)
+	u, err := r.ReadUser()
+	require.NoError(t, err)
+	require.Len(t, u.LinkedIdentities, 2)
+	require.Equal(t, cmf.LinkLocal, u.LinkedIdentities[0].Kind)
+	require.NotNil(t, u.LinkedIdentities[0].Password)
+	require.NotEqual(t, u.Emails[0].Value, u.LinkedIdentities[0].Emails[0].Value)
+	require.Equal(t, cmf.LinkFederated, u.LinkedIdentities[1].Kind)
+	require.NotEmpty(t, u.LinkedIdentities[1].Subject)
+}

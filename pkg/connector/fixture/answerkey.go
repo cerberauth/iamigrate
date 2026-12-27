@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/storage"
 )
 
@@ -18,6 +19,19 @@ type AnswerKeyEntry struct {
 	Phone      string `json:"phone,omitempty"`
 	Password   string `json:"password,omitempty"`
 	TOTPSecret string `json:"totp_secret,omitempty"`
+	// Linked are the user's linked identities, the local ones with their own
+	// cleartext password.
+	Linked []AnswerKeyLinked `json:"linked,omitempty"`
+}
+
+// AnswerKeyLinked is one linked identity of a generated user.
+type AnswerKeyLinked struct {
+	Kind     cmf.LinkKind `json:"kind"`
+	SourceID string       `json:"source_id,omitempty"`
+	Email    string       `json:"email,omitempty"`
+	Password string       `json:"password,omitempty"`
+	Provider string       `json:"provider,omitempty"`
+	Subject  string       `json:"subject,omitempty"`
 }
 
 // LoginIdentifier returns the identifier to log in with: the email if the

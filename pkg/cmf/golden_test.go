@@ -87,6 +87,25 @@ func goldenUsers() []cmf.User {
 			Profile:    cmf.Profile{GivenName: "Phone", FamilyName: "Only"},
 			Provenance: cmf.Provenance{SourceConnector: "golden", ExportedAt: fixedTime},
 		},
+		{
+			CMFVersion: cmf.Version,
+			SourceID:   "golden-6",
+			Emails:     []cmf.Contact{{Value: "primary@example.com", Verified: true, Primary: true}},
+			Profile:    cmf.Profile{GivenName: "Linked", FamilyName: "Identities"},
+			LinkedIdentities: []cmf.LinkedIdentity{
+				{
+					Kind: cmf.LinkLocal, SourceID: "golden-6-linked",
+					Emails: []cmf.Contact{{Value: "second@example.com", Verified: true, Primary: true}},
+					Password: &cmf.Password{
+						Algorithm: cmf.AlgBcrypt,
+						Hash:      cmf.HashValue{Value: "$2b$10$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ", Encoding: cmf.EncodingUTF8},
+						Portable:  true,
+					},
+				},
+				{Kind: cmf.LinkFederated, Provider: "google-oauth2", Subject: "1234567890"},
+			},
+			Provenance: cmf.Provenance{SourceConnector: "golden", ExportedAt: fixedTime},
+		},
 	}
 }
 
