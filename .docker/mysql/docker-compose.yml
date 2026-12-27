@@ -1,0 +1,36 @@
+# Disposable MySQL and MariaDB for the gated live test of the sql source's
+# mysql driver (pkg/connector/sqlsource/mysql/live_test.go), which creates
+# and drops its own tables. Both listen on 3306: start one of them.
+#
+# Usage:
+#   docker compose -f .docker/mysql/docker-compose.yml up --wait mysql   # or mariadb
+#   MYSQL_DSN='iamigrate:iamigrate@tcp(127.0.0.1:3306)/iamigrate' \
+#     go test ./pkg/connector/sqlsource/mysql/... -run TestLiveMySQL
+#   docker compose -f .docker/mysql/docker-compose.yml down -v
+x-server: &server
+  environment:
+    - MYSQL_DATABASE=iamigrate
+    - MYSQL_USER=iamigrate
+    - MYSQL_PASSWORD=iamigrate
+    - MYSQL_ROOT_PASSWORD=iamigrate
+  ports:
+    - "127.0.0.1:3306:3306"
+
+services:
+  mysql:
+    <<: *server
+    image: ${MYSQL_IMAGE:-mysql:9.7} # renovate: datasource=docker depName=mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uiamigrate", "-piamigrate"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  mariadb:
+    <<: *server
+    image: ${MARIADB_IMAGE:-mariadb:11.8} # renovate: datasource=docker depName=mariadb
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 60

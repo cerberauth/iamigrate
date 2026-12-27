@@ -47,6 +47,9 @@ type Engine struct {
 	// sql.ColumnType.DatabaseTypeName gives it) holds bytes rather than
 	// text.
 	Binary func(typeName string) bool
+	// Value, when set, converts a column's value, for the types the driver
+	// doesn't return as text, a number, a boolean, bytes or a time.
+	Value func(typeName string, v any) any
 }
 
 var (
@@ -245,8 +248,10 @@ func queryAll(ctx context.Context, tx *sql.Tx, e Engine, query string) ([]map[st
 type rowReader struct {
 	rows   *sql.Rows
 	names  []string
+	types  []string
 	binary []bool
 	vals   []any
+	value  func(typeName string, v any) any
 }
 
 func newRowReader(rows *sql.Rows, e Engine) (*rowReader, error) {
@@ -254,7 +259,11 @@ func newRowReader(rows *sql.Rows, e Engine) (*rowReader, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &rowReader{rows: rows, names: make([]string, len(types)), binary: make([]bool, len(types)), vals: make([]any, len(types))}
+	r := &rowReader{
+		rows: rows, value: e.Value,
+		names: make([]string, len(types)), types: make([]string, len(types)),
+		binary: make([]bool, len(types)), vals: make([]any, len(types)),
+	}
 	seen := map[string]bool{}
 	for i, t := range types {
 		r.names[i] = t.Name()
@@ -262,7 +271,8 @@ func newRowReader(rows *sql.Rows, e Engine) (*rowReader, error) {
 			return nil, fmt.Errorf("two columns are named %q: give them distinct names with AS", t.Name())
 		}
 		seen[t.Name()] = true
-		r.binary[i] = e.Binary != nil && e.Binary(strings.ToUpper(t.DatabaseTypeName()))
+		r.types[i] = strings.ToUpper(t.DatabaseTypeName())
+		r.binary[i] = e.Binary != nil && e.Binary(r.types[i])
 	}
 	return r, nil
 }
@@ -283,6 +293,9 @@ func (r *rowReader) Next() (map[string]string, error) {
 	}
 	row := make(map[string]string, len(r.names))
 	for i, v := range r.vals {
+		if r.value != nil {
+			v = r.value(r.types[i], v)
+		}
 		if s, ok := text(v, r.binary[i]); ok {
 			row[r.names[i]] = s
 		}
@@ -335,6 +348,12 @@ func redact(err error, dsn string) error {
 		k, v, ok := strings.Cut(kv, "=")
 		if ok && v != "" && isPasswordKey(k) {
 			secrets = append(secrets, strings.Trim(v, `'"{}`))
+		}
+	}
+	// MySQL's user:password@protocol(address)/database, which is no URL.
+	if at := strings.LastIndex(dsn, "@"); at > 0 && !strings.Contains(dsn, "://") {
+		if _, p, ok := strings.Cut(dsn[:at], ":"); ok && p != "" {
+			secrets = append(secrets, p)
 		}
 	}
 	changed := false

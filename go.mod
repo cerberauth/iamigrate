@@ -28,6 +28,7 @@ require (
 	github.com/brianvoe/gofakeit/v7 v7.17.1
 	github.com/cerberauth/x v0.0.0-20261107180155-4a52fa2eefe1
 	github.com/getargvio/argvio-go v0.7.0
+	github.com/go-sql-driver/mysql v1.11.0
 	github.com/googleapis/gax-go/v2 v2.27.1
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/nats-io/nats.go v1.56.0
