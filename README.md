@@ -218,6 +218,8 @@ iamigrate diff keycloak --in ./fixtures/users.cmf.jsonl.gz \
   --url http://127.0.0.1:8080 --realm acme --username admin --password admin
 ```
 
+With `--with-organizations`, the export also writes the realm's organizations and realm roles to `organizations.cmf.jsonl` and `roles.cmf.jsonl`, and each user's memberships and global roles, for a target with organizations and roles. `--groups-as-organizations` takes the organizations from the top-level groups instead, a group's roles becoming its members' roles there; `--client-roles` adds the roles of your own clients, named `<client>:<role>`. Keycloak's built-in roles are left out. A job takes `--export-organizations true`, `--export-groups-as-organizations true` and `--export-client-roles true`.
+
 Keycloak only supports importing pre-existing pbkdf2 and argon2 password
 hashes (its two built-in hash providers) and totp MFA factors -- see
 `iamigrate validate --target keycloak` to catch anything else before running

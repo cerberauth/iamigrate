@@ -122,7 +122,7 @@ func (c *Connector) update(ctx context.Context, body any, merge bool) (string, e
 // overwrite replaces user id with rep, whole, through partialImport.
 func (c *Connector) overwrite(ctx context.Context, id string, rep map[string]any) error {
 	rep["id"] = id
-	req := map[string]any{"ifResourceExists": "OVERWRITE", "users": []any{rep}}
+	req := map[string]any{"ifResourceExists": "OVERWRITE", keyUsers: []any{rep}}
 	var res struct {
 		Overwritten int `json:"overwritten"`
 		Results     []struct {
