@@ -125,7 +125,7 @@ func newValidateCmd() *cobra.Command {
 			memberships, problems := validate.NewDirectoryChecker(dir.Organizations, dir.Roles, caps)
 			dups := validate.NewDupTracker()
 			targetIDs := ids.NewChecker(idStrategy, target, caps)
-			count := 0
+			count, resets := 0, 0
 			for {
 				u, err := r.ReadUser()
 				if err == io.EOF {
@@ -140,6 +140,9 @@ func newValidateCmd() *cobra.Command {
 					problems = append(problems, validate.CheckUser(iu, importprep.ValidationCaps(userMapping, caps))...)
 					problems = append(problems, importprep.FilterProblems(tc.ValidateUser(iu), userMapping)...)
 					problems = append(problems, importprep.SecondaryProblems(iu, userMapping)...)
+					if validate.NeedsReset(iu, caps) {
+						resets++
+					}
 				}
 				problems = append(problems, dups.Check(u)...)
 				problems = append(problems, memberships.Check(u)...)
@@ -167,6 +170,9 @@ func newValidateCmd() *cobra.Command {
 			fmt.Fprintf(cmd.OutOrStdout(), "checked %d users against %s: %d problem(s)\n", count, target, len(problems))
 			for _, p := range problems {
 				fmt.Fprintln(cmd.OutOrStdout(), " -", p)
+			}
+			if resets > 0 {
+				fmt.Fprintf(cmd.OutOrStdout(), "%d user(s) have a password that can't be imported: they will have to reset it\n", resets)
 			}
 			if len(warnings) > 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "%d warning(s), downgraded by the %s hook:\n", len(warnings), hooks.ValidateAfter)

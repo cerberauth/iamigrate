@@ -5,6 +5,7 @@ package validate
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
@@ -13,11 +14,12 @@ import (
 
 // CheckUser reports the problems with u that a target's Capabilities alone
 // reveal: a password hash algorithm or a portable MFA factor type it can't
-// import.
+// import. A password that isn't portable is no problem, whatever its
+// algorithm: see NeedsReset.
 func CheckUser(u cmf.User, caps connector.Capabilities) []connector.Problem {
 	var problems []connector.Problem
 	check := func(field string, password *cmf.Password, factors []cmf.MFAFactor) {
-		if password != nil && !caps.NoPasswords && !caps.SupportsAlgorithm(password.Algorithm) {
+		if password != nil && password.Portable && !caps.NoPasswords && !caps.SupportsAlgorithm(password.Algorithm) {
 			problems = append(problems, connector.Problem{
 				SourceID: u.SourceID, Field: field + "password.algorithm",
 				Rule: "unsupported by target", Value: string(password.Algorithm),
@@ -39,6 +41,14 @@ func CheckUser(u cmf.User, caps connector.Capabilities) []connector.Problem {
 		}
 	}
 	return problems
+}
+
+// NeedsReset reports whether u has a password that isn't portable, which an
+// import leaves out for the user to reset.
+func NeedsReset(u cmf.User, caps connector.Capabilities) bool {
+	notPortable := func(p *cmf.Password) bool { return p != nil && !p.Portable }
+	return notPortable(u.Password) || caps.SupportsLinkedIdentities &&
+		slices.ContainsFunc(u.LinkedIdentities, func(l cmf.LinkedIdentity) bool { return notPortable(l.Password) })
 }
 
 // DupTracker flags emails, usernames, and phones reused across more than

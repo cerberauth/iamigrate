@@ -33,10 +33,15 @@ func TestCheckUser(t *testing.T) {
 		},
 		{
 			name: "unsupported algorithm",
-			user: cmf.User{SourceID: "u2", Password: &cmf.Password{Algorithm: cmf.AlgSHA1}},
+			user: cmf.User{SourceID: "u2", Password: &cmf.Password{Algorithm: cmf.AlgSHA1, Portable: true}},
 			want: []connector.Problem{
 				{SourceID: "u2", Field: "password.algorithm", Rule: "unsupported by target", Value: "sha1"},
 			},
+		},
+		{
+			name: "non-portable unsupported algorithm is not flagged",
+			user: cmf.User{SourceID: "u5", Password: &cmf.Password{Algorithm: cmf.AlgSHA1}},
+			want: nil,
 		},
 		{
 			name: "unsupported portable MFA type",
@@ -100,6 +105,17 @@ func TestCheckUserAcceptsAPasswordWhenTheTargetTakesNone(t *testing.T) {
 
 	require.Len(t, CheckUser(u, connector.Capabilities{}), 1)
 	require.Empty(t, CheckUser(u, connector.Capabilities{NoPasswords: true}))
+}
+
+func TestNeedsReset(t *testing.T) {
+	reset := &cmf.Password{Algorithm: cmf.AlgSHA1}
+	linked := cmf.User{LinkedIdentities: []cmf.LinkedIdentity{{Kind: cmf.LinkLocal, Password: reset}}}
+
+	require.True(t, NeedsReset(cmf.User{Password: reset}, connector.Capabilities{}))
+	require.False(t, NeedsReset(cmf.User{Password: &cmf.Password{Algorithm: cmf.AlgSHA1, Portable: true}}, connector.Capabilities{}))
+	require.False(t, NeedsReset(cmf.User{}, connector.Capabilities{}))
+	require.True(t, NeedsReset(linked, connector.Capabilities{SupportsLinkedIdentities: true}))
+	require.False(t, NeedsReset(linked, connector.Capabilities{}))
 }
 
 func TestDirectoryChecker(t *testing.T) {
