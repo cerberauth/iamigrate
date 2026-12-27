@@ -132,7 +132,8 @@ func newValidateCmd() *cobra.Command {
 				bar.Add(1)
 				for _, iu := range importprep.Imported(u, userMapping, target, caps) {
 					problems = append(problems, validate.CheckUser(iu, importprep.ValidationCaps(userMapping, caps))...)
-					problems = append(problems, tc.ValidateUser(iu)...)
+					problems = append(problems, importprep.FilterProblems(tc.ValidateUser(iu), userMapping)...)
+					problems = append(problems, importprep.SecondaryProblems(iu, userMapping)...)
 				}
 				problems = append(problems, dups.Check(u)...)
 				problems = append(problems, memberships.Check(u)...)

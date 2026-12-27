@@ -295,6 +295,7 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
+	var userMapping mapping.Mapping
 	var idStrategy *mapping.IDStrategy
 	var hooked *strategy.Validator
 	if p := j.Params[ParamMapping]; p != "" {
@@ -315,7 +316,7 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 		if err != nil {
 			return err
 		}
-		idStrategy, hooked = m.IDs.Target, strategy.NewValidator(set)
+		userMapping, idStrategy, hooked = m, m.IDs.Target, strategy.NewValidator(set)
 	}
 	r, closeFn, err := openUsers(ctx, j)
 	if err != nil {
@@ -333,12 +334,6 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 		return err
 	}
 	memberships, problems := validate.NewDirectoryChecker(dir.Organizations, dir.Roles, caps)
-	var m mapping.Mapping
-	if p := j.Params[ParamMapping]; p != "" {
-		if m, err = mapping.Load(p); err != nil {
-			return err
-		}
-	}
 	dups := validate.NewDupTracker()
 	targetIDs := ids.NewChecker(idStrategy, tc.Name(), caps)
 	for {
@@ -352,13 +347,14 @@ func (c Connectors) validate(ctx context.Context, j *Job) error {
 		if err != nil {
 			return err
 		}
-		for _, iu := range importprep.Imported(u, m, tc.Name(), caps) {
-			problems = append(problems, validate.CheckUser(iu, importprep.ValidationCaps(m, caps))...)
-			problems = append(problems, tc.ValidateUser(iu)...)
+		for _, iu := range importprep.Imported(u, userMapping, tc.Name(), caps) {
+			problems = append(problems, validate.CheckUser(iu, importprep.ValidationCaps(userMapping, caps))...)
+			problems = append(problems, importprep.FilterProblems(tc.ValidateUser(iu), userMapping)...)
+			problems = append(problems, importprep.SecondaryProblems(iu, userMapping)...)
 		}
 		problems = append(problems, dups.Check(u)...)
 		problems = append(problems, memberships.Check(u)...)
-		if p, ok := importprep.LinkedProblem(u, m, caps); ok {
+		if p, ok := importprep.LinkedProblem(u, userMapping, caps); ok {
 			problems = append(problems, p)
 		}
 		problems = append(problems, targetIDs.Check(u)...)

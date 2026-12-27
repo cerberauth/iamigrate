@@ -47,7 +47,8 @@ func (c *Connector) Directory() *connector.Directory { return c.dir }
 // (webauthn and recovery_codes have no import API at all).
 func (*Connector) Capabilities() connector.Capabilities {
 	return connector.Capabilities{
-		LazyMigration: connector.LazyOnSignIn,
+		LazyMigration:    connector.LazyOnSignIn,
+		LoginIdentifiers: map[cmf.Identifier]int{cmf.IdentifierEmail: 1, cmf.IdentifierUsername: 1, cmf.IdentifierPhone: 1},
 		HashAlgorithms: []cmf.Algorithm{
 			cmf.AlgBcrypt, cmf.AlgScrypt, cmf.AlgPBKDF2, cmf.AlgArgon2,
 			cmf.AlgMD5, cmf.AlgSHA1, cmf.AlgSHA256, cmf.AlgSHA512, cmf.AlgMD4,
@@ -80,8 +81,11 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 	if err != nil {
 		return connector.ImportReport{}, err
 	}
-	report, roleInfos, links, err := runBulkImport(ctx, c.Client, importprep.NewReader(ctx, r, applier), opts.ConnectionID, opts.Upsert)
+	tr := importprep.NewReader(ctx, r, applier)
+	tr.CountLogins(c.Capabilities().LoginIdentifiers)
+	report, roleInfos, links, err := runBulkImport(ctx, c.Client, tr, opts.ConnectionID, opts.Upsert)
 	links = foldLinked(&report, links)
+	tr.ReportLogins(&report)
 	if err != nil {
 		return report, err
 	}
