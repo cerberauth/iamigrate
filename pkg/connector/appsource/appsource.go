@@ -339,3 +339,8 @@ func finish(u *cmf.User, a Account) {
 		u.Profile.Name = a.Name
 	}
 }
+
+// federated is a social or enterprise login.
+func federated(provider, subject string) cmf.LinkedIdentity {
+	return cmf.LinkedIdentity{Kind: cmf.LinkFederated, Provider: provider, Subject: subject}
+}
