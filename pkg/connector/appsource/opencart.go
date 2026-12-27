@@ -11,7 +11,7 @@ import (
 func init() {
 	Register(App{
 		Name:   "opencart",
-		Prefix: "oc_",
+		Prefix: ocPrefix,
 		Query: func(d Dialect) string {
 			// Versions differ in columns: OpenCart 4 dropped salt.
 			return "SELECT * FROM " + d.Table("customer") + " ORDER BY customer_id"
