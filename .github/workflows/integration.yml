@@ -228,6 +228,37 @@ jobs:
           AWS_ACCESS_KEY_ID: iamigrate
           AWS_SECRET_ACCESS_KEY: iamigrate-secret
 
+  sqlserver:
+    name: SQL source (SQL Server ${{ matrix.version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two newest releases. Only the first entry has a "renovate:"
+        # comment, so Renovate bumps it.
+        include:
+          - version: 2025-latest # renovate: datasource=docker depName=mcr.microsoft.com/mssql/server
+          - version: 2022-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start SQL Server
+        run: docker compose -f .docker/sqlserver/docker-compose.yml up --wait
+        env:
+          SQLSERVER_VERSION: ${{ matrix.version }}
+      - name: Test
+        run: go test ./pkg/connector/sqlsource/sqlserver/... -run TestLiveSQLServer -count=1 -v
+        env:
+          SQLSERVER_DSN: sqlserver://sa:Iamigrate-Passw0rd@127.0.0.1:1433?encrypt=true&TrustServerCertificate=true
+      - name: SQL Server logs
+        if: failure()
+        run: docker compose -f .docker/sqlserver/docker-compose.yml logs
+        env:
+          SQLSERVER_VERSION: ${{ matrix.version }}
+
   gs:
     name: Storage gs:// (fake-gcs-server)
     runs-on: ubuntu-latest

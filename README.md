@@ -167,6 +167,7 @@ The drivers are:
 - `sqlite`: a database file path or a `file:` URI.
 - `postgres`: a `postgres://` URL or a `key=value` connection string, whose `sslmode`, `sslrootcert`, `sslcert` and `sslkey` settings configure TLS. The export runs in a read-only, repeatable-read transaction, so it sees one snapshot of the database.
 - `mysql`, for MySQL and MariaDB: a `user:password@tcp(host:3306)/database` DSN, whose `tls` parameter configures TLS. The export runs in a read-only transaction over a consistent snapshot and streams the rows; `BINARY`, `VARBINARY` and `BLOB` columns are read as bytes, `BIT` ones as numbers.
+- `sqlserver`, for SQL Server and Azure SQL: a `sqlserver://` URL or `key=value` DSN, whose `encrypt`, `TrustServerCertificate` and `certificate` settings configure TLS and `fedauth` Microsoft Entra authentication. The export reads one snapshot when the database has `ALLOW_SNAPSHOT_ISOLATION` on; `varbinary` columns are read as bytes. SQL Server has no read-only transaction: the export's is rolled back, and a `db_datareader` login keeps it from writing at all.
 
 Binary columns come through as bytes (read as hex), so hashes and salts stored as `BLOB` are described like a flat file's. An optional `--memberships-query` (`user_id`, `organization`, `role`) fills the users' memberships. See [Export users from a SQL database](https://www.cerberauth.com/docs/iamigrate/guides/export/sql/).
 
