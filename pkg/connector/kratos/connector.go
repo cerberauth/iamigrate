@@ -43,6 +43,10 @@ type Connector struct {
 	// specific identity schema's required traits, formats, and
 	// identifier traits; see LoadIdentitySchema and --schema-file.
 	IdentitySchema *IdentitySchema
+
+	layouts schemaLayouts
+	// imported is the layout of the last import, for Existing.
+	imported traitLayout
 }
 
 // New returns a Kratos connector using client, importing identities
@@ -119,6 +123,11 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 			if err != nil {
 				return manifest, err
 			}
+			layout, err := c.layout(ctx, id.SchemaID)
+			if err != nil {
+				return manifest, err
+			}
+			layout.readArrays(&u, id)
 			if skipReason != "" {
 				manifest.SkippedRecords = append(manifest.SkippedRecords, connector.SkippedRecord{
 					SourceID: id.ID, Reason: skipReason,
@@ -227,6 +236,13 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 	var report connector.ImportReport
 	bar := progress.FromContext(ctx)
 
+	layout, err := c.layout(ctx, c.SchemaID)
+	if err != nil {
+		return report, err
+	}
+	layout = layout.withTargetFields(m)
+	c.imported = layout
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -249,14 +265,14 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 		var allFlags []userFlags
 		for _, p := range batch {
 			bar.Add(1)
-			id, flags, err := buildIdentity(p.User, c.SchemaID)
+			id, flags, err := buildIdentityWith(p.User, c.SchemaID, layout)
 			if err != nil {
 				report.Failed = append(report.Failed, connector.ImportError{
 					SourceID: p.User.SourceID, Code: "TRANSLATION_ERROR", Message: err.Error(),
 				})
 				continue
 			}
-			applyFields(&id, p.Fields)
+			applyFields(&id, layout.otherFields(p.Fields))
 			sources, bodies, allFlags = append(sources, p.User.SourceID), append(bodies, id), append(allFlags, flags)
 		}
 		if bodies, err = applier.Payloads(ctx, sources, bodies); err != nil {

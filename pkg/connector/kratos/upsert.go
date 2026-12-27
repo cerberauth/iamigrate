@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
@@ -24,17 +25,39 @@ func isConflictError(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusConflict
 }
 
+// identifierValues are the identifiers traits holds, under layout l.
+func identifierValues(traits map[string]any, l traitLayout) []string {
+	var out []string
+	add := func(v any) {
+		if s, ok := v.(string); ok && s != "" && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for _, name := range identifierTraitNames {
+		add(traits[name])
+	}
+	for _, array := range []string{l.emails, l.phones} {
+		switch entries := traits[array].(type) {
+		case []string:
+			for _, e := range entries {
+				add(e)
+			}
+		case []any:
+			for _, e := range entries {
+				add(e)
+			}
+		}
+	}
+	return out
+}
+
 // findExisting returns the identity that has any identifier of traits (an
 // email, a username or a phone number), nil if there is none. Identifiers
 // that point at different identities are an error: a merge would have to
 // choose.
 func (c *Connector) findExisting(ctx context.Context, traits map[string]any) (*identity, error) {
 	var found *identity
-	for _, name := range identifierTraitNames {
-		value, _ := traits[name].(string)
-		if value == "" {
-			continue
-		}
+	for _, value := range identifierValues(traits, c.imported) {
 		var matches []identity
 		path := "/admin/identities?credentials_identifier=" + url.QueryEscape(value) + "&" + includeCredentials
 		if _, err := c.Client.doJSON(ctx, http.MethodGet, path, nil, &matches); err != nil {
@@ -53,7 +76,7 @@ func (c *Connector) findExisting(ctx context.Context, traits map[string]any) (*i
 // Existing implements connector.ExistingFinder: the identity that has u's
 // identifiers, without its credentials.
 func (c *Connector) Existing(ctx context.Context, u cmf.User) (connector.ExistingUser, bool, error) {
-	id, err := c.findExisting(ctx, buildTraits(u))
+	id, err := c.findExisting(ctx, buildTraitsWith(u, c.imported))
 	if err != nil || id == nil {
 		return connector.ExistingUser{}, false, err
 	}
