@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -43,6 +44,9 @@ func newExportCmd() *cobra.Command {
 		a0Export auth0.ExportOptions
 		azAuth   azureB2CFlags
 		azExport azureb2c.ExportOptions
+		kcExport keycloak.ExportOptions
+
+		withOrganizations bool
 
 		ffDirectory flatfileDirectoryFlags
 		sqlOpts     sqlFlags
@@ -119,8 +123,15 @@ func newExportCmd() *cobra.Command {
 				fmt.Fprintln(cmd.ErrOrStderr(), "iamigrate: Auth0 doesn't return password hashes through its API: users are exported without a password, so they will have to reset it (see the Auth0 export guide to get the hashes from Auth0 support)")
 			}
 
-			if a0Export.Organizations && source != auth0.Name {
-				return fmt.Errorf("--with-organizations only applies to --source %s", auth0.Name)
+			if withOrganizations && !slices.Contains(organizationSources, source) {
+				return fmt.Errorf("--with-organizations only applies to --source %s", strings.Join(organizationSources, " and "))
+			}
+			a0Export.Organizations, kcExport.Organizations = withOrganizations, withOrganizations
+			if source != keycloak.Name && (kcExport.GroupsAsOrganizations || kcExport.ClientRoles) {
+				return fmt.Errorf("--groups-as-organizations and --client-roles only apply to --source %s", keycloak.Name)
+			}
+			if (kcExport.GroupsAsOrganizations || kcExport.ClientRoles) && !withOrganizations {
+				return fmt.Errorf("--groups-as-organizations and --client-roles need --with-organizations")
 			}
 
 			// And for Azure AD B2C.
@@ -189,7 +200,8 @@ func newExportCmd() *cobra.Command {
 				}
 				src, opts = kratos.New(kratos.NewClient(adminURL), ""), kratos.ExportOptions{}
 			case keycloak.Name:
-				src, opts = keycloak.New(nil), keycloak.ExportOptions{Path: in}
+				kcExport.Path = in
+				src, opts = keycloak.New(nil), kcExport
 			case firebase.Name:
 				src, opts = firebase.New(fbClient), firebase.ExportOptions{Scrypt: fbScrypt}
 			case auth0.Name:
@@ -279,7 +291,9 @@ func newExportCmd() *cobra.Command {
 	cmd.Flags().StringVar(&azExport.Filter, "filter", "", "OData $filter limiting the exported users, e.g. \"creationType eq 'LocalAccount'\" (default: every user; azure-ad-b2c source)")
 	cmd.Flags().StringVar(&a0Export.ConnectionID, "connection-id", "", "export only the users of this connection, e.g. con_xxx (default: every connection; auth0 source)")
 	cmd.Flags().StringSliceVar(&a0Export.Fields, "fields", nil, "export only these user attributes, comma-separated; user_id is always exported (default: all of "+strings.Join(auth0.ExportFields, ",")+"; auth0 source)")
-	cmd.Flags().BoolVar(&a0Export.Organizations, "with-organizations", false, "also export organizations, roles and memberships, to organizations.cmf.jsonl, roles.cmf.jsonl and the users (auth0 source)")
+	cmd.Flags().BoolVar(&withOrganizations, "with-organizations", false, "also export organizations, roles and memberships, to organizations.cmf.jsonl, roles.cmf.jsonl and the users (auth0 and keycloak sources)")
+	cmd.Flags().BoolVar(&kcExport.GroupsAsOrganizations, "groups-as-organizations", false, "take the organizations from the realm's top-level groups instead of its organizations (keycloak source, with --with-organizations)")
+	cmd.Flags().BoolVar(&kcExport.ClientRoles, "client-roles", false, "also export the roles of the realm's own clients (keycloak source, with --with-organizations)")
 	cmd.Flags().IntVar(&a0Export.Limit, "limit", 0, "export at most this many users, to try an export on a sample (default: no limit; auth0 and azure-ad-b2c sources)")
 	addHooksFlag(cmd)
 	addCryptoFlags(cmd)
@@ -325,6 +339,9 @@ var (
 	exportUsers         = argvio.NewValue("export.users", argvio.WithUnit(argvio.UnitCount), argvio.Dims("source"))
 	exportSkipped       = argvio.NewValue("export.skipped", argvio.WithUnit(argvio.UnitCount), argvio.Dims("source"))
 	exportHashAlgorithm = argvio.NewCounter("export.hash-algorithm", argvio.Dims("source", "algorithm"))
+
+	// organizationSources are the sources --with-organizations applies to.
+	organizationSources = []string{auth0.Name, keycloak.Name}
 
 	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name}
 	hashAlgorithms = []string{

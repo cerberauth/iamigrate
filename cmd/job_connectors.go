@@ -45,14 +45,18 @@ const (
 	paramExportFields     = "export_fields"
 	paramExportLimit      = "export_limit"
 	paramExportOrgs       = "export_organizations"
-	paramHashRounds       = "hash_rounds"
-	paramHashMemCost      = "hash_mem_cost"
-	paramTenant           = "tenant"
-	paramExtensionAttrs   = "extension_attributes"
-	paramFilter           = "filter"
-	paramUserPoolID       = "user_pool_id"
-	paramRegion           = "region"
-	paramEndpointURL      = "endpoint_url"
+	paramGroupsAsOrgs     = "export_groups_as_organizations"
+	paramClientRoles      = "export_client_roles"
+	// paramTrue turns a boolean param on.
+	paramTrue           = "true"
+	paramHashRounds     = "hash_rounds"
+	paramHashMemCost    = "hash_mem_cost"
+	paramTenant         = "tenant"
+	paramExtensionAttrs = "extension_attributes"
+	paramFilter         = "filter"
+	paramUserPoolID     = "user_pool_id"
+	paramRegion         = "region"
+	paramEndpointURL    = "endpoint_url"
 )
 
 // jobConnectors builds the connectors of a job from its params.
@@ -107,7 +111,10 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		if err != nil {
 			return nil, nil, err
 		}
-		return keycloak.New(nil), keycloak.ExportOptions{Path: p[paramInput], Mapping: m}, nil
+		return keycloak.New(nil), keycloak.ExportOptions{
+			Path: p[paramInput], Mapping: m, Organizations: p[paramExportOrgs] == paramTrue,
+			GroupsAsOrganizations: p[paramGroupsAsOrgs] == paramTrue, ClientRoles: p[paramClientRoles] == paramTrue,
+		}, nil
 	case sqlsource.Name:
 		// The DSN is never a param: it comes from a file or $SQL_DSN.
 		opts, err := sqlFlags{
@@ -159,7 +166,7 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		if err != nil {
 			return nil, nil, err
 		}
-		opts := auth0.ExportOptions{ConnectionID: p[paramExportConnection], Organizations: p[paramExportOrgs] == "true"}
+		opts := auth0.ExportOptions{ConnectionID: p[paramExportConnection], Organizations: p[paramExportOrgs] == paramTrue}
 		if f := p[paramExportFields]; f != "" {
 			opts.Fields = strings.Split(f, ",")
 		}

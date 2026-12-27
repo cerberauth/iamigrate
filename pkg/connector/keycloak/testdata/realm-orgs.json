@@ -1,0 +1,183 @@
+{
+  "realm": "probe",
+  "roles": {
+    "realm": [
+      {
+        "id": "9cf853f1-6c41-40ef-b1e5-8c8db4c33ace",
+        "name": "default-roles-probe",
+        "description": "${role_default-roles}",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "offline_access",
+            "uma_authorization"
+          ],
+          "client": {
+            "account": [
+              "view-profile",
+              "manage-account"
+            ]
+          }
+        },
+        "clientRole": false,
+        "containerId": "36d98ffe-0f9d-4916-b17f-3427e3dfd35c",
+        "attributes": {}
+      },
+      {
+        "id": "6114aa8e-4db5-4dc5-be1b-de7d71426db4",
+        "name": "offline_access",
+        "description": "${role_offline-access}",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "36d98ffe-0f9d-4916-b17f-3427e3dfd35c",
+        "attributes": {}
+      },
+      {
+        "id": "1206d2c1-d8f9-423a-8508-60e0619b3dcc",
+        "name": "uma_authorization",
+        "description": "${role_uma_authorization}",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "36d98ffe-0f9d-4916-b17f-3427e3dfd35c",
+        "attributes": {}
+      },
+      {
+        "id": "9023c282-1635-4434-b319-adcb187b1a69",
+        "name": "admin",
+        "description": "Admins",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "36d98ffe-0f9d-4916-b17f-3427e3dfd35c",
+        "attributes": {}
+      }
+    ],
+    "client": {
+      "app": [
+        {
+          "id": "df63ab2c-ba8f-45a4-8ccc-a95ea7347838",
+          "name": "editor",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "4073c5ae-e807-414f-bd81-3b7da36f5b5b",
+          "attributes": {}
+        }
+      ],
+      "account": [
+        {
+          "id": "e5a180fb-1f63-41c9-9898-5b6b04ce9c22",
+          "name": "delete-account",
+          "description": "${role_delete-account}",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "98ad4ba5-89b4-4e47-bbf2-d2ce60d2d258",
+          "attributes": {}
+        },
+        {
+          "id": "7385ef55-2330-493a-abb7-bf7fe77054da",
+          "name": "view-groups",
+          "description": "${role_view-groups}",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "98ad4ba5-89b4-4e47-bbf2-d2ce60d2d258",
+          "attributes": {}
+        }
+      ]
+    }
+  },
+  "groups": [
+    {
+      "id": "edd3cc76-491f-4c99-9db8-7f080c8528d2",
+      "name": "staff",
+      "path": "/staff",
+      "subGroups": [
+        {
+          "id": "25ef94ae-7937-4005-b238-78d1652a3cfc",
+          "name": "eng",
+          "path": "/staff/eng",
+          "parentId": "edd3cc76-491f-4c99-9db8-7f080c8528d2",
+          "subGroups": [],
+          "attributes": {},
+          "realmRoles": [],
+          "clientRoles": {}
+        }
+      ],
+      "attributes": {
+        "tier": [
+          "gold"
+        ]
+      },
+      "realmRoles": [
+        "admin"
+      ],
+      "clientRoles": {}
+    }
+  ],
+  "organizations": [
+    {
+      "id": "09e6b4b3-b8e8-4d09-bb98-46b40ecd5070",
+      "name": "Acme Corp",
+      "alias": "acme",
+      "enabled": true,
+      "attributes": {
+        "plan": [
+          "pro"
+        ]
+      },
+      "domains": [
+        {
+          "name": "acme.test",
+          "verified": false,
+          "autoRedirect": false
+        }
+      ],
+      "members": [
+        {
+          "username": "jane",
+          "membershipType": "UNMANAGED"
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "2783b39e-c03f-4d6f-a68b-a8073e0497a1",
+      "username": "jane",
+      "email": "jane@acme.test",
+      "emailVerified": false,
+      "enabled": true,
+      "totp": false,
+      "disableableCredentialTypes": [],
+      "requiredActions": [],
+      "realmRoles": [
+        "default-roles-probe",
+        "admin"
+      ],
+      "clientRoles": {
+        "app": [
+          "editor"
+        ]
+      },
+      "notBefore": 0,
+      "groups": [
+        "/staff/eng"
+      ]
+    },
+    {
+      "id": "5e822914-d6ac-4d1e-8544-ac49ccf75b35",
+      "username": "john",
+      "email": "john@example.com",
+      "emailVerified": false,
+      "enabled": true,
+      "totp": false,
+      "disableableCredentialTypes": [],
+      "requiredActions": [],
+      "realmRoles": [
+        "default-roles-probe"
+      ],
+      "notBefore": 0,
+      "groups": [
+        "/staff"
+      ]
+    }
+  ]
+}

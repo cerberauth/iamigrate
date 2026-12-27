@@ -39,6 +39,15 @@ type ExportOptions struct {
 	// representation as the realm export holds it, keyed by its ID, before it
 	// is mapped. Its credentials are not sent to the handler.
 	Mapping mapping.Mapping
+	// Organizations also exports the realm's organizations, its realm roles,
+	// and who has them (see Connector.Directory).
+	Organizations bool
+	// GroupsAsOrganizations takes the organizations from the realm's
+	// top-level groups rather than from its organizations.
+	GroupsAsOrganizations bool
+	// ClientRoles exports the roles of the realm's own clients too, named
+	// "<client>:<role>".
+	ClientRoles bool
 }
 
 // recordChunk is how many user representations are gathered before they
@@ -51,6 +60,8 @@ type Connector struct {
 	// Client is the Admin API client Import and Verify use. Export reads a
 	// realm export file and doesn't need one.
 	Client *Client
+	// dir is the organizations and roles the last Export read, if asked to.
+	dir *connector.Directory
 }
 
 // New returns a Keycloak connector using client.
@@ -62,6 +73,10 @@ func New(client *Client) *Connector {
 const Name = "keycloak"
 
 func (*Connector) Name() string { return Name }
+
+// Directory returns the organizations and roles the last Export read, nil
+// when it wasn't asked for them (ExportOptions.Organizations).
+func (c *Connector) Directory() *connector.Directory { return c.dir }
 
 // Capabilities declares Keycloak's import support: the algorithms of its
 // built-in password hash providers (PBKDF2 with sha1/sha256/sha512, and
@@ -150,6 +165,14 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	if err != nil {
 		return manifest, err
 	}
+	c.dir = nil
+	var dir *directory
+	if opts.Organizations {
+		if dir, err = readDirectory(ctx, files, opts); err != nil {
+			return manifest, err
+		}
+		c.dir = &dir.Directory
+	}
 	bar := progress.FromContext(ctx)
 	records, err := exportrecord.New(ctx, opts.Mapping, "credentials")
 	if err != nil {
@@ -167,6 +190,7 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 			})
 			return nil
 		}
+		dir.apply(&u, rep)
 		if err := w.WriteUser(u); err != nil {
 			return fmt.Errorf("keycloak: writing user %s: %w", u.SourceID, err)
 		}

@@ -66,6 +66,10 @@ type userRepresentation struct {
 	Attributes               map[string][]string        `json:"attributes,omitempty"`
 	Credentials              []credentialRepresentation `json:"credentials,omitempty"`
 	ServiceAccountClientLink string                     `json:"serviceAccountClientLink,omitempty"`
+	// What a realm export says the user has; never sent on import.
+	RealmRoles  []string            `json:"realmRoles,omitempty"`
+	ClientRoles map[string][]string `json:"clientRoles,omitempty"`
+	Groups      []string            `json:"groups,omitempty"`
 }
 
 type credentialRepresentation struct {

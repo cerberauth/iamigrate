@@ -52,6 +52,9 @@ func exportFiles(ctx context.Context, path string) ([]string, error) {
 	return files, nil
 }
 
+// keyUsers is the users of a realm export, and of a partial import.
+const keyUsers = "users"
+
 // readExportUsers streams the "users" array of one realm export file into
 // fn, one user at a time, skipping every other realm setting. Both a realm
 // file and a users file are a single JSON object with a top-level "users"
@@ -71,7 +74,7 @@ func readExportUsers(r io.Reader, fn func(userRepresentation) error) error {
 		if err != nil {
 			return fmt.Errorf("keycloak: reading realm export: %w", err)
 		}
-		if key, _ := keyTok.(string); key != "users" {
+		if key, _ := keyTok.(string); key != keyUsers {
 			var skip json.RawMessage
 			if err := dec.Decode(&skip); err != nil {
 				return fmt.Errorf("keycloak: reading realm export: %w", err)

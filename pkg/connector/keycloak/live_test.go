@@ -135,6 +135,71 @@ func TestLiveKeycloakExportRoundTrip(t *testing.T) {
 	loginAll(t, admin.baseURL, dest, key)
 }
 
+// TestLiveKeycloakExportOrganizations checks the organization, role and
+// group fields of a real `kc.sh export` are the ones read.
+func TestLiveKeycloakExportOrganizations(t *testing.T) {
+	admin := newLiveAdmin(t)
+	container := os.Getenv("KEYCLOAK_CONTAINER")
+	if container == "" {
+		t.Skip("skipping live Keycloak export test: KEYCLOAK_CONTAINER not set")
+	}
+	realm := admin.setupRealm(t)
+	base := "/admin/realms/" + realm
+	admin.do(t, http.MethodPut, base, map[string]any{"organizationsEnabled": true}, nil)
+	admin.do(t, http.MethodPost, base+"/roles", map[string]any{"name": "admin"}, nil)
+	admin.do(t, http.MethodPost, base+"/groups", map[string]any{"name": "staff"}, nil)
+	admin.do(t, http.MethodPost, base+"/users", map[string]any{"username": "jane", "email": "jane@acme.test", "enabled": true}, nil)
+	admin.do(t, http.MethodPost, base+"/organizations",
+		map[string]any{"name": "Acme Corp", "alias": "acme", "domains": []map[string]any{{"name": "acme.test"}}}, nil)
+
+	var role map[string]any
+	var groups, users, orgs []struct {
+		ID string `json:"id"`
+	}
+	admin.do(t, http.MethodGet, base+"/roles/admin", nil, &role)
+	admin.do(t, http.MethodGet, base+"/groups", nil, &groups)
+	admin.do(t, http.MethodGet, base+"/users?username=jane", nil, &users)
+	admin.do(t, http.MethodGet, base+"/organizations", nil, &orgs)
+	admin.do(t, http.MethodPut, base+"/users/"+users[0].ID+"/groups/"+groups[0].ID, nil, nil)
+	admin.do(t, http.MethodPost, base+"/groups/"+groups[0].ID+"/role-mappings/realm", []any{role}, nil)
+	admin.do(t, http.MethodPost, base+"/organizations/"+orgs[0].ID+"/members", users[0].ID, nil)
+
+	exportPath := filepath.Join(t.TempDir(), "realm.json")
+	kcExport(t, container, realm, exportPath)
+
+	for name, c := range map[string]struct {
+		groupsAsOrgs bool
+		organization string
+	}{
+		"organizations": {false, "acme"},
+		"groups":        {true, "staff"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			kc := keycloak.New(nil)
+			var buf bytes.Buffer
+			w := cmf.NewWriter(&buf)
+			_, err := kc.Export(context.Background(), w, keycloak.ExportOptions{
+				Path: exportPath, Organizations: true, GroupsAsOrganizations: c.groupsAsOrgs,
+			})
+			require.NoError(t, err)
+			require.NoError(t, w.Close())
+			dir := kc.Directory()
+			require.Len(t, dir.Organizations, 1)
+			require.Equal(t, c.organization, dir.Organizations[0].Name)
+			require.Len(t, dir.Roles, 1)
+			u, err := readerOf(t, buf.Bytes()).ReadUser()
+			require.NoError(t, err)
+			require.Len(t, u.Memberships, 1)
+			require.Equal(t, dir.Organizations[0].SourceID, u.Memberships[0].Organization)
+			if c.groupsAsOrgs {
+				require.Equal(t, []string{dir.Roles[0].SourceID}, u.Memberships[0].Roles)
+			} else {
+				require.Equal(t, []string{dir.Roles[0].SourceID}, u.GlobalRoles)
+			}
+		})
+	}
+}
+
 // generateFixture generates one user per identifier spec and hash
 // algorithm Keycloak verifies natively, half of them TOTP-enrolled,
 // returning the CMF bytes and the answer key.
