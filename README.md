@@ -307,6 +307,21 @@ iamigrate export --source ldap --url ldaps://ldap.example.com --base-dn dc=examp
 
 - `--groups-as organizations|roles|none` says what `groupOfNames`, `groupOfUniqueNames` and `posixGroup` entries become (`--group-base-dn`, `--group-filter` to choose others). Nested groups aren't followed.
 
+## Migrating from Active Directory
+
+`export --source activedirectory` is the LDAP source with Active Directory's attributes, and takes the same flags:
+
+```sh
+export LDAP_BIND_PASSWORD=...
+iamigrate export --source activedirectory --url ldaps://dc.corp.example.com --base-dn DC=corp,DC=example,DC=com \
+  --bind-dn migration@corp.example.com --groups-as roles --out ./export/
+```
+
+- Active Directory never gives out passwords over LDAP, so users come out without one, listed in the manifest's `requires_password_reset`: plan a reset.
+- `objectGUID` is the source ID; `mail` the email (`userPrincipalName` when there is none, else kept in `app_metadata.user_principal_name`), `sAMAccountName` the username. Disabled and locked out accounts are `blocked`.
+- Nested groups are followed: a user is in every group they belong to directly or through other groups (their primary group, such as Domain Users, apart).
+- The bind is a simple bind over LDAPS; Kerberos (GSSAPI) isn't supported yet.
+
 ## Migrating with Ory Kratos
 
 Kratos can be either side of a migration: export identities out of a running

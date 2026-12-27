@@ -19,8 +19,9 @@ type groupIndex struct {
 	// byMember is the group IDs by member DN, byUID by memberUid, and byGID
 	// by the gidNumber of posix groups, a user's primary group.
 	byMember, byUID, byGID map[string][]string
-	// ids is each group's ID by its DN.
-	ids map[string]string
+	// ids is each group's ID by its normalized DN, and dns by the DN as the
+	// directory wrote it.
+	ids, dns map[string]string
 }
 
 // normalDN compares DNs the way a directory does, ignoring case and the
@@ -33,7 +34,7 @@ func normalDN(dn string) string {
 	return strings.ToLower(parsed.String())
 }
 
-func readGroups(ctx context.Context, conn *ldap.Conn, opts ExportOptions) (*groupIndex, error) {
+func readGroups(ctx context.Context, conn searcher, opts ExportOptions) (*groupIndex, error) {
 	base, filter := opts.GroupBaseDN, opts.GroupFilter
 	if base == "" {
 		base = opts.BaseDN
@@ -42,7 +43,7 @@ func readGroups(ctx context.Context, conn *ldap.Conn, opts ExportOptions) (*grou
 		filter = DefaultGroupFilter
 	}
 	g := &groupIndex{
-		byMember: map[string][]string{}, byUID: map[string][]string{}, byGID: map[string][]string{}, ids: map[string]string{},
+		byMember: map[string][]string{}, byUID: map[string][]string{}, byGID: map[string][]string{}, ids: map[string]string{}, dns: map[string]string{},
 	}
 	pager := newPager(conn, base, filter, groupAttributes)
 	for {
@@ -68,6 +69,7 @@ func (g *groupIndex) add(e *ldap.Entry, as string) {
 		name = e.DN
 	}
 	g.ids[normalDN(e.DN)] = id
+	g.dns[e.DN] = id
 	if as == GroupsAsRoles {
 		g.directory.Roles = append(g.directory.Roles, cmf.Role{SourceID: id, Name: name, Description: description})
 	} else {

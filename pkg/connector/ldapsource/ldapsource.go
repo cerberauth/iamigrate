@@ -99,13 +99,27 @@ func (o ExportOptions) Check() error {
 
 // Connector is a SourceConnector over an LDAP directory.
 type Connector struct {
-	dir *connector.Directory
+	dir             *connector.Directory
+	activeDirectory bool
+	// open connects to the directory, dial unless a test replaces it.
+	open func(ExportOptions) (searcher, error)
+}
+
+// searcher is what an export needs of a connection.
+type searcher interface {
+	Search(*ldap.SearchRequest) (*ldap.SearchResult, error)
+	Close() error
 }
 
 // New returns an LDAP source connector.
 func New() *Connector { return &Connector{} }
 
-func (*Connector) Name() string { return Name }
+func (c *Connector) Name() string {
+	if c.activeDirectory {
+		return ActiveDirectoryName
+	}
+	return Name
+}
 
 // Directory returns the organizations or roles the last Export made of the
 // groups, nil when it left them aside.
@@ -121,7 +135,11 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	if err := opts.Check(); err != nil {
 		return connector.Manifest{}, err
 	}
-	conn, err := dial(opts)
+	open := c.open
+	if open == nil {
+		open = func(o ExportOptions) (searcher, error) { return dial(o) }
+	}
+	conn, err := open(opts)
 	if err != nil {
 		return connector.Manifest{}, err
 	}
@@ -133,15 +151,24 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 
 	var groups *groupIndex
 	if opts.GroupsAs != GroupsAsNone {
+		if c.activeDirectory && opts.GroupFilter == "" {
+			opts.GroupFilter = DefaultActiveDirectoryGroupFilter
+		}
 		if groups, err = readGroups(ctx, conn, opts); err != nil {
 			return connector.Manifest{}, fmt.Errorf("ldap: reading groups: %w", err)
 		}
+		if c.activeDirectory {
+			if err := resolveNested(ctx, conn, opts, userFilter(opts, c.activeDirectory), groups); err != nil {
+				return connector.Manifest{}, fmt.Errorf("ldap: resolving nested groups: %w", err)
+			}
+		}
 	}
 
-	rows := newEntryRows(ctx, conn, opts, groups)
+	rows := newEntryRows(ctx, conn, opts, groups, c.activeDirectory)
 	manifest, err := flatfile.New().ExportRows(ctx, w, rows, nil, flatfile.ExportOptions{
-		Mapping: rows.mapping, HashHints: opts.HashHints, Provenance: Name, Finish: rows.finish,
+		Mapping: rows.mapping, HashHints: opts.HashHints, Provenance: c.Name(), Finish: rows.finish,
 	}, pageSize)
+	manifest.RequiresPasswordReset = rows.resets
 	if err != nil {
 		if ctx.Err() != nil {
 			return manifest, ctx.Err()
@@ -193,13 +220,13 @@ func dial(opts ExportOptions) (*ldap.Conn, error) {
 
 // pager reads the entries of a search a page at a time.
 type pager struct {
-	conn    *ldap.Conn
+	conn    searcher
 	request *ldap.SearchRequest
 	paging  *ldap.ControlPaging
 	done    bool
 }
 
-func newPager(conn *ldap.Conn, base, filter string, attributes []string) *pager {
+func newPager(conn searcher, base, filter string, attributes []string) *pager {
 	paging := ldap.NewControlPaging(pageSize)
 	return &pager{
 		conn: conn, paging: paging,

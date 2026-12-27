@@ -147,6 +147,9 @@ type Manifest struct {
 	Files map[string]string `json:"files,omitempty"`
 	// DroppedIdentifiers are the ways users sign in the export left out.
 	DroppedIdentifiers []DroppedIdentifier `json:"dropped_identifiers,omitempty"`
+	// RequiresPasswordReset are the users exported without the password they
+	// have in the source, which it never gives out.
+	RequiresPasswordReset []string `json:"requires_password_reset,omitempty"`
 }
 
 // ImportError is a single user's failure during a target import.
