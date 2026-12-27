@@ -160,13 +160,22 @@ func resolveConflicts(ctx context.Context, m mapping.Mapping, target connector.T
 }
 
 // checkImportMapping checks m suits the target an import command runs
-// against, before anything is sent (an upsert it can't do, say).
-func checkImportMapping(m mapping.Mapping, target string) error {
+// against, and the users at in, before anything is sent (an upsert it can't
+// do, say).
+func checkImportMapping(ctx context.Context, m mapping.Mapping, target, in string) error {
 	tc, err := offlineTarget(target)
 	if err != nil {
 		return err
 	}
-	return importprep.Check(m, tc)
+	if err := importprep.Check(m, tc); err != nil {
+		return err
+	}
+	r, closeFn, err := openReader(ctx, in)
+	if err != nil {
+		return err
+	}
+	defer closeFn()
+	return importprep.CheckLinked(r, m, tc.Capabilities())
 }
 
 // addVerifyFlags gives cmd, and its subcommands, the --mapping and --report

@@ -139,6 +139,19 @@ providers:
 
 A provider is never guessed: an identity whose provider isn't listed is reported in the import report's `pending_links`. Keycloak and Cognito providers are checked to exist before any user is imported; Firebase takes OAuth providers only; Cognito links at most five to a user. Exports from Kratos, Keycloak realm files and Firebase list social logins as linked identities too.
 
+### Second credentials on other targets
+
+Ory Kratos, Keycloak, Cognito and Firebase can't attach a second password to an account. When the file has `local` linked identities, say what becomes of them; nothing is assumed, and both `validate` and `import` stop until you do, naming the users. Auth0 ignores the strategy, as it links them.
+
+```yaml
+# mapping.yaml
+strategies:
+  identity.linked: {strategy: primary_password}
+```
+
+- `primary_password`: the account keeps its own password, and takes over the linked identity's username, email or phone where it has none. The others are listed in the report's `dropped_identifiers`, and the users whose linked password stops working in `requires_password_reset` and `linked_password_resets`.
+- `split`: each linked identity is imported as a user of its own, with its password, a target ID derived from the account's, and `app_metadata.linked_to` naming the account, to merge them later. `rollback` with the import report deletes these users too.
+
 ## Migrating from a flat file
 
 ```sh

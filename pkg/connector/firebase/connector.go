@@ -251,7 +251,7 @@ type pendingBatch struct {
 // only declare one hash algorithm and configuration, so users are grouped
 // by theirs and each group is sent in batches of up to 1000.
 func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping, opts connector.ImportOptions) (connector.ImportReport, error) {
-	applier, err := importprep.New(m, c.CheckTargetField, hooks.FromContext(ctx), importprep.WithPrimaryIdentifiers(c.Capabilities().PrimaryIdentifiers))
+	applier, err := importprep.New(m, c.CheckTargetField, hooks.FromContext(ctx), importprep.WithPrimaryIdentifiers(c.Capabilities().PrimaryIdentifiers), importprep.WithTarget(Name))
 	if err != nil {
 		return connector.ImportReport{}, err
 	}
@@ -328,7 +328,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 	for _, id := range report.Succeeded {
 		report.PendingLinks = append(report.PendingLinks, pending[id]...)
 	}
-	report.Skipped = append(report.Skipped, tr.Skipped()...)
+	tr.Report(&report)
 	return report, nil
 }
 

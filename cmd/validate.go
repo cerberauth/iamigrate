@@ -75,6 +75,7 @@ func newValidateCmd() *cobra.Command {
 			}
 			caps := tc.Capabilities()
 
+			var userMapping mapping.Mapping
 			var idStrategy *mapping.IDStrategy
 			var hooked *strategy.Validator
 			if mappingPath != "" {
@@ -95,7 +96,7 @@ func newValidateCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				idStrategy, hooked = m.IDs.Target, strategy.NewValidator(set)
+				userMapping, idStrategy, hooked = m, m.IDs.Target, strategy.NewValidator(set)
 			}
 
 			if err := connector.VerifyFile(cmd.Context(), in); err != nil {
@@ -129,10 +130,15 @@ func newValidateCmd() *cobra.Command {
 				}
 				count++
 				bar.Add(1)
-				problems = append(problems, validate.CheckUser(u, caps)...)
-				problems = append(problems, tc.ValidateUser(u)...)
+				for _, iu := range importprep.Imported(u, userMapping, target, caps) {
+					problems = append(problems, validate.CheckUser(iu, caps)...)
+					problems = append(problems, tc.ValidateUser(iu)...)
+				}
 				problems = append(problems, dups.Check(u)...)
 				problems = append(problems, memberships.Check(u)...)
+				if p, ok := importprep.LinkedProblem(u, userMapping, caps); ok {
+					problems = append(problems, p)
+				}
 				problems = append(problems, targetIDs.Check(u)...)
 				ps, err := hooked.Add(ctx, u)
 				if err != nil {

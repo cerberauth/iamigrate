@@ -175,6 +175,18 @@ type ImportReport struct {
 	// PendingLinks are the federated identities of imported users that the
 	// target can't attach itself.
 	PendingLinks []PendingLink `json:"pending_links,omitempty"`
+	// LinkedPasswordResets are the passwords of linked identities the target
+	// couldn't keep: their users are in RequiresPasswordReset too.
+	LinkedPasswordResets []PendingReset `json:"linked_password_resets,omitempty"`
+	// DroppedIdentifiers are the ways users sign in the import left out.
+	DroppedIdentifiers []DroppedIdentifier `json:"dropped_identifiers,omitempty"`
+}
+
+// PendingReset is a password that stops working, with the identifier it was
+// used with.
+type PendingReset struct {
+	SourceID   string `json:"source_id"`
+	Identifier string `json:"identifier"`
 }
 
 // PendingLink is a federated identity still to link to an imported user.

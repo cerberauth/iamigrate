@@ -54,7 +54,7 @@ func (*Connector) Capabilities() connector.Capabilities {
 // blocked user is disabled. With Upsert, a user the pool already has gets its
 // attributes updated instead, and the same two steps if they were left undone.
 func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping, opts connector.ImportOptions) (connector.ImportReport, error) {
-	applier, err := importprep.New(m, c.CheckTargetField, hooks.FromContext(ctx), importprep.WithPrimaryIdentifiers(c.Capabilities().PrimaryIdentifiers))
+	applier, err := importprep.New(m, c.CheckTargetField, hooks.FromContext(ctx), importprep.WithPrimaryIdentifiers(c.Capabilities().PrimaryIdentifiers), importprep.WithTarget(Name))
 	if err != nil {
 		return connector.ImportReport{}, err
 	}
@@ -140,7 +140,7 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 		}
 	}
 
-	report.Skipped = append(report.Skipped, tr.Skipped()...)
+	tr.Report(&report)
 	return report, nil
 }
 
