@@ -354,6 +354,7 @@ iamigrate rollback devise --driver postgres --in ./export/users.cmf.jsonl.gz --r
 | `spring-security` | bcrypt, Argon2, scrypt with a 32-byte hash, PBKDF2 with an encoder's own parameters | For the `DelegatingPasswordEncoder`, Spring Security's default. Users need `app_metadata.authorities` (`ROLE_USER,ROLE_ADMIN`), and have no email: the username, else the email, is the login. Authorities are added to those a user has, never removed |
 | `aspnet-identity` | PBKDF2 with a salt of 16 bytes or more | Users sign in with their username, else their email. A blocked user is locked out. An email another user has is refused, as Identity fails to look up either of them by it |
 | `django` | PBKDF2 (SHA-256 or SHA-1) and scrypt with a text salt, Argon2, bcrypt, within the 128 characters of the column | bcrypt needs `BCryptPasswordHasher` in `PASSWORD_HASHERS`. A custom user model is `--table auth_user=accounts_user`, and needs a `username` column |
+| `better-auth` | bcrypt, Argon2, its own scrypt | bcrypt and Argon2 need `emailAndPassword.password.verify` configured for them, or signing in fails. The username, phone number and admin (`banned`) plugins' columns are filled when there. Index `providerId, accountId` of `account` before a large import that links accounts. From Auth.js: export `authjs`, then import with `providers: {github: github}` and so on in the mapping |
 
 ## Migrating from an LDAP directory
 

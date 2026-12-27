@@ -61,6 +61,20 @@ var liveApps = map[string]struct {
 			`CREATE TABLE AspNetUserLogins (LoginProvider nvarchar(450) NOT NULL, ProviderKey nvarchar(450) NOT NULL, ProviderDisplayName nvarchar(max),
 			UserId uniqueidentifier NOT NULL REFERENCES AspNetUsers)`},
 	}},
+	"better-auth": {[]string{"account", "user"}, map[string][]string{
+		"postgres": {`CREATE TABLE "user" ("id" text NOT NULL PRIMARY KEY, "name" text NOT NULL, "email" text NOT NULL UNIQUE, "emailVerified" boolean NOT NULL,
+			"image" text, "createdAt" timestamptz NOT NULL DEFAULT now(), "updatedAt" timestamptz NOT NULL DEFAULT now(), "banned" boolean)`,
+			`CREATE TABLE "account" ("id" text NOT NULL PRIMARY KEY, "accountId" text NOT NULL, "providerId" text NOT NULL,
+			"userId" text NOT NULL REFERENCES "user" ON DELETE CASCADE, "password" text, "createdAt" timestamptz NOT NULL, "updatedAt" timestamptz NOT NULL)`},
+		"mysql": {"CREATE TABLE `user` (id varchar(36) NOT NULL PRIMARY KEY, name varchar(255) NOT NULL, email varchar(255) NOT NULL UNIQUE, " +
+			"emailVerified boolean NOT NULL, image text, createdAt timestamp(3) NOT NULL, updatedAt timestamp(3) NOT NULL, banned boolean)",
+			"CREATE TABLE account (id varchar(36) NOT NULL PRIMARY KEY, accountId text NOT NULL, providerId text NOT NULL, userId varchar(36) NOT NULL, " +
+				"password text, createdAt timestamp(3) NOT NULL, updatedAt timestamp(3) NOT NULL, FOREIGN KEY (userId) REFERENCES `user` (id))"},
+		"sqlserver": {`CREATE TABLE [user] (id varchar(36) NOT NULL PRIMARY KEY, name varchar(255) NOT NULL, email varchar(255) NOT NULL UNIQUE,
+			emailVerified smallint NOT NULL, image varchar(8000), createdAt datetime2(3) NOT NULL, updatedAt datetime2(3) NOT NULL, banned smallint)`,
+			`CREATE TABLE account (id varchar(36) NOT NULL PRIMARY KEY, accountId varchar(8000) NOT NULL, providerId varchar(8000) NOT NULL,
+			userId varchar(36) NOT NULL REFERENCES [user], password varchar(8000), createdAt datetime2(3) NOT NULL, updatedAt datetime2(3) NOT NULL)`},
+	}},
 	"laravel": {[]string{"users"}, map[string][]string{
 		"postgres": {`CREATE TABLE users (id bigserial PRIMARY KEY, name varchar(255) NOT NULL, email varchar(255) NOT NULL UNIQUE,
 			email_verified_at timestamp(0), password varchar(255) NOT NULL, remember_token varchar(100), created_at timestamp(0),
@@ -165,7 +179,7 @@ func testLiveEdges(t *testing.T, engine, dsn string, db *sql.DB) {
 // livePasswords are hashes of "password" each application can verify.
 var livePasswords = map[string]string{
 	"devise": bcryptPassword, "laravel": bcryptPassword, "spring-security": bcryptPassword, "django": bcryptPassword,
-	"aspnet-identity": pbkdf2Hash(),
+	"aspnet-identity": pbkdf2Hash(), "better-auth": bcryptPassword,
 }
 
 // liveRoundTrip imports users, updates and reads them back, and deletes them.

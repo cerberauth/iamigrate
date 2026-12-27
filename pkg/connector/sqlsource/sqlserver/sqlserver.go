@@ -11,6 +11,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/cerberauth/iamigrate/pkg/connector/sqlsource"
 	mssql "github.com/microsoft/go-mssqldb"
@@ -35,6 +36,7 @@ func init() {
 		},
 		Value:       value,
 		Placeholder: func(n int) string { return "@p" + strconv.Itoa(n) },
+		Arg:         arg,
 	})
 }
 
@@ -49,6 +51,18 @@ func open(dsn string) (*sql.DB, error) {
 		return nil, errors.New(`drop "guid conversion" from the DSN: uniqueidentifier columns are converted already`)
 	}
 	return sql.Open(azuread.DriverName, dsn)
+}
+
+// arg sends text for a varchar column as varchar: compared with the nvarchar
+// the driver sends otherwise, the column is converted, and its index unused.
+// What isn't ASCII depends on the column's code page, and is left to the
+// server.
+func arg(typeName string, v any) any {
+	s, ok := v.(string)
+	if !ok || (typeName != "VARCHAR" && typeName != "CHAR") || strings.ContainsFunc(s, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return v
+	}
+	return mssql.VarChar(s)
 }
 
 // begin reads through one snapshot of the database when it has snapshot
