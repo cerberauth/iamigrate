@@ -285,6 +285,28 @@ The drivers are:
 
 Binary columns come through as bytes (read as hex), so hashes and salts stored as `BLOB` are described like a flat file's. An optional `--memberships-query` (`user_id`, `organization`, `role`) fills the users' memberships. See [Export users from a SQL database](https://www.cerberauth.com/docs/iamigrate/guides/export/sql/).
 
+## Migrating from an LDAP directory
+
+`export --source ldap` reads the users of OpenLDAP, 389 Directory Server and other LDAP directories, a page at a time:
+
+```sh
+export LDAP_BIND_PASSWORD=...
+iamigrate export --source ldap --url ldaps://ldap.example.com --base-dn dc=example,dc=com \
+  --bind-dn cn=migration,dc=example,dc=com --groups-as organizations --out ./export/
+```
+
+- The connection must be `ldaps://` or use `--starttls`; `--insecure` allows neither. `--ca-file` names a private certificate authority.
+- The bind DN needs to read `userPassword`, or users come out without a password. `{SSHA}` and the other RFC 2307 digests, `{PBKDF2...}` (OpenLDAP and 389 DS), `{ARGON2}` and `{CRYPT}` bcrypt are carried over; other hashes are marked non-portable, and cleartext values are never exported.
+- `--filter` selects the users (`(objectClass=inetOrgPerson)`). Attributes map as in inetOrgPerson (`mail`, `uid`, `givenName`, `sn`, `telephoneNumber`, `mobile`), `entryUUID` or `nsUniqueId` is the source ID, and locked accounts are `blocked`. A `mapping.yaml` passed with `--mapping` changes any of them, its source fields being attribute names (`mail.1` for a second value, `dn`):
+
+  ```yaml
+  fields:
+    - {source: employeeNumber, cmf: source_id}
+    - {source: departmentNumber, cmf: app_metadata.department}
+  ```
+
+- `--groups-as organizations|roles|none` says what `groupOfNames`, `groupOfUniqueNames` and `posixGroup` entries become (`--group-base-dn`, `--group-filter` to choose others). Nested groups aren't followed.
+
 ## Migrating with Ory Kratos
 
 Kratos can be either side of a migration: export identities out of a running

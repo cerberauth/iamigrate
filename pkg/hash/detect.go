@@ -26,7 +26,7 @@ var (
 	argon2RE = regexp.MustCompile(`^\$(argon2id|argon2i)\$v=(\d+)\$m=(\d+),t=(\d+),p=(\d+)\$([^$]+)\$([^$]+)$`)
 	scryptRE = regexp.MustCompile(`^\$scrypt\$ln=(\d+),r=(\d+),p=(\d+)\$([^$]+)\$([^$]+)$`)
 	pbkdf2RE = regexp.MustCompile(`^\$pbkdf2-(sha1|sha256|sha512)\$i=(\d+)\$([^$]+)\$([^$]+)$`)
-	ldapRE   = regexp.MustCompile(`^\{(SSHA|SHA|SMD5|MD5|CRYPT)\}(.+)$`)
+	ldapRE   = regexp.MustCompile(`(?i)^\{(SSHA|SHA|SSHA256|SSHA384|SSHA512|SHA256|SHA384|SHA512|SMD5|MD5|CRYPT)\}(.+)$`)
 	hexRE    = regexp.MustCompile(`^[0-9a-fA-F]+$`)
 )
 
@@ -70,6 +70,12 @@ func Normalize(raw string, hint Hint) (cmf.Password, error) {
 		return normalizeScrypt(raw)
 	case pbkdf2RE.MatchString(raw):
 		return normalizePBKDF2(raw)
+	case ldapWrappedRE.MatchString(raw):
+		return Normalize(ldapWrappedRE.FindStringSubmatch(raw)[1], hint)
+	case ldapPBKDF2RE.MatchString(raw):
+		return normalizeLDAPPBKDF2(raw)
+	case ds389PBKDF2RE.MatchString(raw):
+		return normalize389PBKDF2(raw)
 	case ldapRE.MatchString(raw):
 		return normalizeLDAP(raw)
 	}
@@ -135,7 +141,7 @@ func normalizePBKDF2(raw string) (cmf.Password, error) {
 		Hash:      cmf.HashValue{Value: m[4], Encoding: cmf.EncodingBase64, Digest: m[1]},
 		Salt:      &cmf.SaltValue{Value: m[3], Encoding: cmf.EncodingBase64, Position: cmf.SaltPrefix},
 		Params: map[string]any{
-			"digest":     m[1],
+			keyDigest:    m[1],
 			"iterations": iterations,
 		},
 		Portable: true,
@@ -144,7 +150,7 @@ func normalizePBKDF2(raw string) (cmf.Password, error) {
 
 func normalizeLDAP(raw string) (cmf.Password, error) {
 	m := ldapRE.FindStringSubmatch(raw)
-	scheme := m[1]
+	scheme := strings.ToUpper(m[1])
 	if scheme == "CRYPT" {
 		return cmf.Password{}, fmt.Errorf("hash: LDAP {CRYPT} scheme is not portable to Auth0 (unsupported by custom_password_hash)")
 	}

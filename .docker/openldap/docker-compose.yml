@@ -1,0 +1,21 @@
+# Disposable OpenLDAP for the gated live test of the ldap source
+# (pkg/connector/ldapsource/live_test.go), seeded by seed.sh. Its certificate
+# authority is made when the image is built.
+#
+# Usage:
+#   docker compose -f .docker/openldap/docker-compose.yml up --build --wait
+#   docker compose -f .docker/openldap/docker-compose.yml cp openldap:/etc/ldap-tls/ca.crt /tmp/ldap-ca.crt
+#   LDAP_URL=ldap://127.0.0.1:3389 LDAPS_URL=ldaps://127.0.0.1:6636 LDAP_CA_FILE=/tmp/ldap-ca.crt \
+#     go test ./pkg/connector/ldapsource/... -run TestLiveLDAP
+#   docker compose -f .docker/openldap/docker-compose.yml down -v
+services:
+  openldap:
+    build: .
+    ports:
+      - "127.0.0.1:3389:389"
+      - "127.0.0.1:6636:636"
+    healthcheck:
+      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://127.0.0.1:389", "-b", "dc=example,dc=org", "-s", "base"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

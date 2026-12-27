@@ -19,6 +19,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector/flatfile"
 	"github.com/cerberauth/iamigrate/pkg/connector/keycloak"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
+	"github.com/cerberauth/iamigrate/pkg/connector/ldapsource"
 	"github.com/cerberauth/iamigrate/pkg/connector/sqlsource"
 	iamhash "github.com/cerberauth/iamigrate/pkg/hash"
 	"github.com/cerberauth/iamigrate/pkg/lifecycle"
@@ -50,14 +51,15 @@ func newExportCmd() *cobra.Command {
 
 		ffDirectory flatfileDirectoryFlags
 		sqlOpts     sqlFlags
+		ldapOpts    ldapFlags
 	)
 
 	cmd := &cobra.Command{
 		Use:   "export",
 		Short: "Export identities from a source into CMF",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if source != flatfile.Name && source != sqlsource.Name && source != kratos.Name && source != keycloak.Name && source != firebase.Name && source != auth0.Name && source != azureb2c.Name {
-				return fmt.Errorf("unsupported --source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", and \"azure-ad-b2c\"; use `iamigrate testdata generate` for the fixture source)", source)
+			if source != flatfile.Name && source != sqlsource.Name && source != kratos.Name && source != keycloak.Name && source != firebase.Name && source != auth0.Name && source != azureb2c.Name && source != ldapsource.Name {
+				return fmt.Errorf("unsupported --source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", and \"ldap\"; use `iamigrate testdata generate` for the fixture source)", source)
 			}
 			if (source == flatfile.Name || source == keycloak.Name) && in == "" {
 				return fmt.Errorf("--in is required for --source %s", source)
@@ -66,6 +68,16 @@ func newExportCmd() *cobra.Command {
 				return fmt.Errorf("--organizations, --roles and --memberships only apply to --source %s", flatfile.Name)
 			}
 
+			if source != ldapsource.Name && ldapOpts.given() {
+				return fmt.Errorf("--url, --base-dn, --bind-dn, --groups-as and the other directory flags only apply to --source %s", ldapsource.Name)
+			}
+			var ldapExport ldapsource.ExportOptions
+			if source == ldapsource.Name {
+				var err error
+				if ldapExport, err = ldapOpts.options(azExport.Filter); err != nil {
+					return err
+				}
+			}
 			if source != sqlsource.Name && sqlOpts.given() {
 				return fmt.Errorf("--driver, --dsn, --dsn-file and the --*query flags only apply to --source %s", sqlsource.Name)
 			}
@@ -79,8 +91,8 @@ func newExportCmd() *cobra.Command {
 
 			var fileMapping mapping.Mapping
 			if mapPath != "" {
-				if source != flatfile.Name && source != sqlsource.Name && source != azureb2c.Name {
-					return fmt.Errorf("--mapping only applies to --source %s, %s and %s", flatfile.Name, sqlsource.Name, azureb2c.Name)
+				if !slices.Contains(mappingSources, source) {
+					return fmt.Errorf("--mapping only applies to --source %s", strings.Join(mappingSources, ", "))
 				}
 				var err error
 				if fileMapping, err = mapping.Load(mapPath); err != nil {
@@ -209,6 +221,9 @@ func newExportCmd() *cobra.Command {
 			case azureb2c.Name:
 				azExport.Mapping = fileMapping
 				src, opts = azureb2c.New(azClient), azExport
+			case ldapsource.Name:
+				ldapExport.Mapping = fileMapping
+				src, opts = ldapsource.New(), ldapExport
 			case sqlsource.Name:
 				sqlExport.Mapping = fileMapping
 				src, opts = sqlsource.New(), sqlExport
@@ -278,13 +293,14 @@ func newExportCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c")
+	cmd.Flags().StringVar(&source, "source", "", "source connector name: flatfile|sql|kratos|keycloak|firebase|auth0|azure-ad-b2c|ldap")
 	_ = cmd.MarkFlagRequired("source")
 	cmd.Flags().StringVar(&in, "in", "", "input file path (flatfile source), or a kc.sh export realm file or directory (keycloak source)")
 	cmd.Flags().StringVar(&format, "format", "csv", "input format: csv|json (flatfile source)")
-	cmd.Flags().StringVar(&mapPath, "mapping", "", "mapping.yaml path renaming the file's or query's own columns into CMF fields, its export strategies (export.user, ids.target) and custom sign-in types (flatfile, sql and azure-ad-b2c sources)")
+	cmd.Flags().StringVar(&mapPath, "mapping", "", "mapping.yaml path renaming the file's, query's or directory's own columns into CMF fields, its export strategies (export.user, ids.target) and custom sign-in types (flatfile, sql, azure-ad-b2c and ldap sources)")
 	ffDirectory.register(cmd)
 	sqlOpts.register(cmd)
+	ldapOpts.register(cmd)
 	cmd.Flags().StringVar(&outDir, "out", "./export/", "output directory")
 	cmd.Flags().StringVar(&adminURL, "admin-url", "", "Kratos Admin API base URL (or $KRATOS_ADMIN_URL, kratos source)")
 	fbAuth.register(cmd)
@@ -292,7 +308,7 @@ func newExportCmd() *cobra.Command {
 	a0Auth.register(cmd)
 	azAuth.register(cmd)
 	cmd.Flags().StringSliceVar(&azExport.ExtensionAttributes, "extension-attributes", nil, "B2C custom attributes to export into user_metadata, by Graph name, comma-separated: extension_<app ID>_<name> (azure-ad-b2c source)")
-	cmd.Flags().StringVar(&azExport.Filter, "filter", "", "OData $filter limiting the exported users, e.g. \"creationType eq 'LocalAccount'\" (default: every user; azure-ad-b2c source)")
+	cmd.Flags().StringVar(&azExport.Filter, "filter", "", "filter limiting the exported users: OData $filter, e.g. \"creationType eq 'LocalAccount'\" (azure-ad-b2c source), or the LDAP filter selecting the users (ldap source; default (objectClass=inetOrgPerson))")
 	cmd.Flags().StringVar(&a0Export.ConnectionID, "connection-id", "", "export only the users of this connection, e.g. con_xxx (default: every connection; auth0 source)")
 	cmd.Flags().StringSliceVar(&a0Export.Fields, "fields", nil, "export only these user attributes, comma-separated; user_id is always exported (default: all of "+strings.Join(auth0.ExportFields, ",")+"; auth0 source)")
 	cmd.Flags().BoolVar(&withOrganizations, "with-organizations", false, "also export organizations, roles and memberships, to organizations.cmf.jsonl, roles.cmf.jsonl and the users; Identity Platform tenants are the organizations of firebase (auth0, keycloak and firebase sources)")
@@ -344,10 +360,12 @@ var (
 	exportSkipped       = argvio.NewValue("export.skipped", argvio.WithUnit(argvio.UnitCount), argvio.Dims("source"))
 	exportHashAlgorithm = argvio.NewCounter("export.hash-algorithm", argvio.Dims("source", "algorithm"))
 
+	// mappingSources are the sources --mapping applies to.
+	mappingSources = []string{flatfile.Name, sqlsource.Name, azureb2c.Name, ldapsource.Name}
 	// organizationSources are the sources --with-organizations applies to.
 	organizationSources = []string{auth0.Name, keycloak.Name, firebase.Name}
 
-	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name}
+	exportSources  = []string{flatfile.Name, sqlsource.Name, kratos.Name, keycloak.Name, firebase.Name, auth0.Name, azureb2c.Name, ldapsource.Name}
 	hashAlgorithms = []string{
 		string(cmf.AlgBcrypt), string(cmf.AlgScrypt), string(cmf.AlgPBKDF2), string(cmf.AlgArgon2),
 		string(cmf.AlgMD5), string(cmf.AlgSHA1), string(cmf.AlgSHA256), string(cmf.AlgSHA512),

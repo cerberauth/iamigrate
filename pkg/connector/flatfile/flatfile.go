@@ -45,6 +45,9 @@ type ExportOptions struct {
 	// the mapping's sections of the same names. Memberships are joined
 	// into the users by source ID.
 	Organizations, Roles, Memberships File
+	// Finish, when set, completes each user mapped from a record, before it
+	// is counted and written.
+	Finish func(u *cmf.User, row map[string]string)
 }
 
 // Connector is a SourceConnector and TargetConnector over flat CSV/JSON
@@ -221,6 +224,9 @@ func (c *Connector) exportBatch(ctx context.Context, w *cmf.Writer, rows []map[s
 			continue
 		}
 		u.Provenance.SourceConnector = provenance
+		if opts.Finish != nil {
+			opts.Finish(&u, row)
+		}
 		if grants != nil {
 			grants.Apply(&u)
 		}
