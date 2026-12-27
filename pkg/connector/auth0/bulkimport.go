@@ -70,29 +70,32 @@ const maxConcurrentJobs = 2
 // already running are waited for, and the report covers every chunk that
 // finished.
 func RunBulkImport(ctx context.Context, client *Client, r *cmf.Reader, connectionID string, allowUpsert bool) (connector.ImportReport, []userRoleInfo, error) {
-	return runBulkImport(ctx, client, importprep.NewReader(ctx, r, nil), connectionID, allowUpsert)
+	report, roleInfos, links, err := runBulkImport(ctx, client, importprep.NewReader(ctx, r, nil), connectionID, allowUpsert)
+	foldLinked(&report, links)
+	return report, roleInfos, err
 }
 
 // runBulkImport is RunBulkImport over users read with their target fields.
-func runBulkImport(ctx context.Context, client *Client, r *importprep.Reader, connectionID string, allowUpsert bool) (connector.ImportReport, []userRoleInfo, error) {
+func runBulkImport(ctx context.Context, client *Client, r *importprep.Reader, connectionID string, allowUpsert bool) (connector.ImportReport, []userRoleInfo, []link, error) {
 	var report connector.ImportReport
 	runner := newJobRunner(ctx, client, connectionID, allowUpsert)
-	roleInfos, readErr := streamChunks(ctx, r, allowUpsert, &report, runner.submit)
+	roleInfos, links, readErr := streamChunks(ctx, r, allowUpsert, &report, runner.submit)
 	jobsReport, jobErr := runner.wait()
 	mergeReport(&report, jobsReport)
 	report.Skipped = append(report.Skipped, r.Skipped()...)
 	progress.FromContext(ctx).Status("")
 	if jobErr != nil {
-		return report, roleInfos, jobErr
+		return report, roleInfos, links, jobErr
 	}
-	return report, roleInfos, readErr
+	return report, roleInfos, links, readErr
 }
 
 // streamChunks translates the users from r into import records and hands
 // each full chunk, with the source ID of every record, to submit. Users that
 // can't be translated, and the follow-ups they need, go straight into report.
-func streamChunks(ctx context.Context, r *importprep.Reader, allowUpsert bool, report *connector.ImportReport, submit func(chunk []map[string]any, sourceIDs, userIDs []string) error) ([]userRoleInfo, error) {
+func streamChunks(ctx context.Context, r *importprep.Reader, allowUpsert bool, report *connector.ImportReport, submit func(chunk []map[string]any, sourceIDs, userIDs []string) error) ([]userRoleInfo, []link, error) {
 	var roleInfos []userRoleInfo
+	var links []link
 	var chunk []map[string]any
 	var chunkSources []string // source ID of each chunk record
 	var chunkUserIDs []string // payload user_id of each chunk record
@@ -113,35 +116,15 @@ func streamChunks(ctx context.Context, r *importprep.Reader, allowUpsert bool, r
 		return nil
 	}
 
-	for {
-		select {
-		case <-ctx.Done():
-			return roleInfos, ctx.Err()
-		default:
-		}
-
-		u, fields, err := r.ReadUser()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return roleInfos, err
-		}
-
-		if len(u.GlobalRoles) > 0 || len(u.Memberships) > 0 {
-			roleInfos = append(roleInfos, userRoleInfo{
-				SourceID:    u.SourceID,
-				GlobalRoles: u.GlobalRoles,
-				Memberships: u.Memberships,
-			})
-		}
-
+	// add translates u into an import record and puts it in the current
+	// chunk. A user that can't be translated goes straight into report.
+	add := func(u cmf.User, fields []importprep.Field) (bool, error) {
 		rec, flags, err := buildImportUser(u, allowUpsert)
 		if err != nil {
 			report.Failed = append(report.Failed, connector.ImportError{
 				SourceID: u.SourceID, Code: "TRANSLATION_ERROR", Message: err.Error(),
 			})
-			continue
+			return false, nil
 		}
 		applyFields(rec, fields)
 		if flags.requiresPasswordReset {
@@ -156,25 +139,70 @@ func streamChunks(ctx context.Context, r *importprep.Reader, allowUpsert bool, r
 
 		b, err := json.Marshal(rec)
 		if err != nil {
-			return roleInfos, fmt.Errorf("auth0: encoding user %s: %w", u.SourceID, err)
+			return false, fmt.Errorf("auth0: encoding user %s: %w", u.SourceID, err)
 		}
 		recBytes := len(b) + 1 // trailing comma/bracket
 
 		if len(chunk) > 0 && (chunkBytes+recBytes > chunkMaxBytes || len(chunk) >= chunkMaxUsers) {
 			if err := flush(); err != nil {
-				return roleInfos, err
+				return false, err
 			}
 		}
 		chunk = append(chunk, rec)
 		chunkSources = append(chunkSources, u.SourceID)
 		chunkUserIDs = append(chunkUserIDs, importUserID(u.TargetID(Name)))
 		chunkBytes += recBytes
+		return true, nil
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return roleInfos, links, ctx.Err()
+		default:
+		}
+
+		u, fields, err := r.ReadUser()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return roleInfos, links, err
+		}
+
+		if len(u.GlobalRoles) > 0 || len(u.Memberships) > 0 {
+			roleInfos = append(roleInfos, userRoleInfo{
+				SourceID:    u.SourceID,
+				GlobalRoles: u.GlobalRoles,
+				Memberships: u.Memberships,
+			})
+		}
+
+		u, pending := withPendingLinks(u)
+		added, err := add(u, fields)
+		if err != nil {
+			return roleInfos, links, err
+		}
+		if !added {
+			continue
+		}
+		report.PendingLinks = append(report.PendingLinks, pending...)
+		primary := importUserID(u.TargetID(Name))
+		for _, l := range localLinks(u) {
+			added, err := add(l, nil)
+			if err != nil {
+				return roleInfos, links, err
+			}
+			if added {
+				links = append(links, link{sourceID: u.SourceID, key: l.SourceID, primary: primary, userID: l.TargetID(Name)})
+			}
+		}
 	}
 
 	if err := flush(); err != nil {
-		return roleInfos, err
+		return roleInfos, links, err
 	}
-	return roleInfos, nil
+	return roleInfos, links, nil
 }
 
 // chunkResult is what one import job produced. Each is written by the one

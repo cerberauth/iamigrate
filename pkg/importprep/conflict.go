@@ -130,6 +130,7 @@ func ResolveConflicts(ctx context.Context, m mapping.Mapping, target connector.T
 	// the second pass, upserts then merges
 	resolved := map[string]connector.ImportError{} // source ID -> its Failed entry, replaced or removed
 	removed := map[string]bool{}
+	var partial []connector.ImportError // what an updated user is left without
 	for _, action := range []string{ConflictUpsert, ConflictMerge} {
 		us := groups[action]
 		if len(us) == 0 {
@@ -143,6 +144,10 @@ func ResolveConflicts(ctx context.Context, m mapping.Mapping, target connector.T
 			removed[id] = true
 		}
 		for _, e := range sub.Failed {
+			if removed[e.SourceID] {
+				partial = append(partial, e)
+				continue
+			}
 			resolved[e.SourceID] = e
 		}
 		for _, e := range sub.Skipped {
@@ -155,6 +160,7 @@ func ResolveConflicts(ctx context.Context, m mapping.Mapping, target connector.T
 		for src, id := range sub.TargetIDs {
 			report.SetTargetID(src, id)
 		}
+		report.PendingLinks = append(report.PendingLinks, sub.PendingLinks...)
 		report.RequiresPasswordReset = append(report.RequiresPasswordReset, sub.RequiresPasswordReset...)
 		report.RequiresReenrollment = append(report.RequiresReenrollment, sub.RequiresReenrollment...)
 		report.RequiresRecoveryCodeRegen = append(report.RequiresRecoveryCodeRegen, sub.RequiresRecoveryCodeRegen...)
@@ -177,6 +183,7 @@ func ResolveConflicts(ctx context.Context, m mapping.Mapping, target connector.T
 		}
 		failed = append(failed, e)
 	}
+	failed = append(failed, partial...)
 	report.Failed = failed
 	return nil
 }

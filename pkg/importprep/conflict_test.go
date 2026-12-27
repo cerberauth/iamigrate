@@ -25,10 +25,11 @@ type updatingTarget struct {
 	caps connector.Capabilities
 	has  map[string]string // source ID -> target ID
 
-	mu      sync.Mutex
-	imports []connector.ImportOptions
-	sent    [][]string
-	fail    map[string]bool // source IDs whose update fails
+	mu       sync.Mutex
+	imports  []connector.ImportOptions
+	sent     [][]string
+	fail     map[string]bool // source IDs whose update fails
+	unlinked map[string]bool // source IDs updated without a linked identity
 }
 
 func (*updatingTarget) Name() string                            { return "updating" }
@@ -70,6 +71,10 @@ func (u *updatingTarget) Import(_ context.Context, r *cmf.Reader, _ mapping.Mapp
 			rep.Upserted = append(rep.Upserted, usr.SourceID)
 		}
 		rep.RequiresPasswordReset = append(rep.RequiresPasswordReset, usr.SourceID)
+		if u.unlinked[usr.SourceID] {
+			rep.Failed = append(rep.Failed, connector.ImportError{SourceID: usr.SourceID, Code: "LINK_FAILED"})
+			rep.PendingLinks = append(rep.PendingLinks, connector.PendingLink{SourceID: usr.SourceID, Provider: "google", Subject: "1"})
+		}
 	}
 	u.sent = append(u.sent, ids)
 	return rep, nil
@@ -135,7 +140,7 @@ func TestResolveConflictsAppliesEachDecision(t *testing.T) {
 	target := &updatingTarget{
 		caps: connector.Capabilities{SupportsUpsert: true, SupportsMerge: true},
 		has:  map[string]string{"a": "t-a", "b": "t-b", "c": "t-c", "d": "t-d", "e": "t-e"},
-		fail: map[string]bool{"e": true},
+		fail: map[string]bool{"e": true}, unlinked: map[string]bool{"b": true},
 	}
 	report := connector.ImportReport{
 		Succeeded: []string{"ok"},
@@ -164,7 +169,9 @@ func TestResolveConflictsAppliesEachDecision(t *testing.T) {
 		{SourceID: "d", Code: "DUP"},
 		{SourceID: "e", Code: "REQUEST_ERROR", Message: "update refused"},
 		{SourceID: "x", Code: "OTHER", Message: "broken"},
-	}, report.Failed, "fail stays failed, a failed update replaces its conflict, other failures are untouched")
+		{SourceID: "b", Code: "LINK_FAILED"},
+	}, report.Failed, "fail stays failed, a failed update replaces its conflict, other failures are untouched, an updated user's own are kept")
+	require.Equal(t, []connector.PendingLink{{SourceID: "b", Provider: "google", Subject: "1"}}, report.PendingLinks)
 
 	require.Len(t, target.imports, 2, "one pass for the upserts, one for the merges")
 	require.True(t, target.imports[0].Upsert)

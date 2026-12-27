@@ -103,6 +103,18 @@ func (c *Connector) usernameLimits() (min, max int) {
 // (see --connection-config).
 func (c *Connector) ValidateUser(u cmf.User) []connector.Problem {
 	var problems []connector.Problem
+	// A local linked identity is a database user of its own.
+	for _, l := range localLinks(u) {
+		sourceID, name := describeLink(l.SourceID)
+		for _, p := range c.ValidateUser(l) {
+			// Its user_id is made up by the import.
+			if p.Field == "source_id" {
+				continue
+			}
+			p.SourceID, p.Field, p.Rule = sourceID, "linked_identities."+p.Field, name+": "+p.Rule
+			problems = append(problems, p)
+		}
+	}
 
 	if len(u.Emails) == 0 {
 		problems = append(problems, connector.Problem{

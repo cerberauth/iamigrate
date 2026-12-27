@@ -59,6 +59,9 @@ type Capabilities struct {
 	MFATypes      []cmf.MFAType
 	SupportsOrgs  bool
 	SupportsRoles bool
+	// SupportsLinkedIdentities is whether Import brings a user's local
+	// linked identities, each with its own credential.
+	SupportsLinkedIdentities bool
 	// SupportsCustomID is whether the target creates a user with the ID it
 	// is given (a CMF user's TargetIDs), rather than generating its own.
 	SupportsCustomID bool
@@ -169,6 +172,16 @@ type ImportReport struct {
 	// Skipped are the users not imported on purpose: by an import.user
 	// hook, or as already existing when the mapping's conflict says skip.
 	Skipped []ImportError `json:"skipped,omitempty"`
+	// PendingLinks are the federated identities of imported users that the
+	// target can't attach itself.
+	PendingLinks []PendingLink `json:"pending_links,omitempty"`
+}
+
+// PendingLink is a federated identity still to link to an imported user.
+type PendingLink struct {
+	SourceID string `json:"source_id"`
+	Provider string `json:"provider"`
+	Subject  string `json:"subject"`
 }
 
 // SetTargetID records the user ID the target gave the user sourceID.

@@ -55,6 +55,8 @@ func (*Connector) Capabilities() connector.Capabilities {
 		MFATypes:      []cmf.MFAType{cmf.MFATOTP, cmf.MFASMS, cmf.MFAEmail},
 		SupportsOrgs:  true,
 		SupportsRoles: true,
+		// Local linked identities are linked database users.
+		SupportsLinkedIdentities: true,
 		// The bulk import's user_id, which Auth0 puts behind its auth0|
 		// prefix.
 		SupportsCustomID: true,
@@ -77,10 +79,12 @@ func (c *Connector) Import(ctx context.Context, r *cmf.Reader, m mapping.Mapping
 	if err != nil {
 		return connector.ImportReport{}, err
 	}
-	report, roleInfos, err := runBulkImport(ctx, c.Client, importprep.NewReader(ctx, r, applier), opts.ConnectionID, opts.Upsert)
+	report, roleInfos, links, err := runBulkImport(ctx, c.Client, importprep.NewReader(ctx, r, applier), opts.ConnectionID, opts.Upsert)
+	links = foldLinked(&report, links)
 	if err != nil {
 		return report, err
 	}
+	runLinkPhase(ctx, c.Client, opts.ConnectionID, links, c.Concurrency, &report)
 
 	if len(opts.Organizations) == 0 && len(opts.Roles) == 0 {
 		return report, nil
@@ -165,6 +169,8 @@ type tenantUser struct {
 	Name          string `json:"name"`
 	Nickname      string `json:"nickname"`
 	Picture       string `json:"picture"`
+	// Identities are the user's own identity and the linked ones.
+	Identities []tenantIdentity `json:"identities,omitempty"`
 }
 
 // pickUser returns the lookup result Import would have created for a user
@@ -185,6 +191,12 @@ func pickUser(found []tenantUser, id string) tenantUser {
 // nickname default from the email, picture from Gravatar).
 func userDrift(u cmf.User, t tenantUser) []string {
 	var drift []string
+	for _, l := range localLinks(u) {
+		if !hasIdentity(t.Identities, linkedUserID(t.UserID, linkIndex(l))) {
+			drift = append(drift, "linked_identities")
+			break
+		}
+	}
 	if t.Blocked != u.Blocked {
 		drift = append(drift, "blocked")
 	}

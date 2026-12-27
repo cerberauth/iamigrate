@@ -122,6 +122,12 @@ A CMF user's own fields are their primary identity. `linked_identities` (CMF 1.1
 
 `testdata generate --linked local:rate=0.2 --linked federated:rate=0.3` gives some users of a fixture such identities.
 
+### Importing linked identities into Auth0
+
+Auth0 keeps several database credentials on one account by linking users. `import auth0` imports each `local` linked identity as a database user of its own (it needs an email), its `user_id` derived from the account's, then links it into the account, so either password signs in to the same profile. Running the import again doesn't link twice, `diff auth0` checks the links, and `rollback auth0` unlinks and deletes them.
+
+A `federated` identity can't be created: Auth0 only makes that user at its first social login. The report lists them in `pending_links`, and each account names its own in `app_metadata.iamigrate_pending_links`. A post-login Action can then, on a social or enterprise login, find the database user whose hint names that connection and the person's ID there, and link the two with `POST /api/v2/users/{id}/identities`.
+
 ## Migrating from a flat file
 
 ```sh
