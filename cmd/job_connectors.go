@@ -15,6 +15,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector/flatfile"
 	"github.com/cerberauth/iamigrate/pkg/connector/keycloak"
 	"github.com/cerberauth/iamigrate/pkg/connector/kratos"
+	"github.com/cerberauth/iamigrate/pkg/connector/ldapsource"
 	"github.com/cerberauth/iamigrate/pkg/connector/sqlsource"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
 )
@@ -31,6 +32,15 @@ const (
 	paramRoles            = "roles"
 	paramMemberships      = "memberships"
 	paramDriver           = "driver"
+	paramURL              = "url"
+	paramBaseDN           = "base_dn"
+	paramBindDN           = "bind_dn"
+	paramStartTLS         = "starttls"
+	paramInsecure         = "insecure"
+	paramCAFile           = "ca_file"
+	paramGroupsAs         = "groups_as"
+	paramGroupBaseDN      = "group_base_dn"
+	paramGroupFilter      = "group_filter"
 	paramDSNFile          = "dsn_file"
 	paramQuery            = "query"
 	paramOrgsQuery        = "organizations_query"
@@ -115,6 +125,19 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 			Path: p[paramInput], Mapping: m, Organizations: p[paramExportOrgs] == paramTrue,
 			GroupsAsOrganizations: p[paramGroupsAsOrgs] == paramTrue, ClientRoles: p[paramClientRoles] == paramTrue,
 		}, nil
+	case ldapsource.Name:
+		opts, err := ldapFlags{
+			url: p[paramURL], baseDN: p[paramBaseDN], bindDN: p[paramBindDN], caFile: p[paramCAFile],
+			startTLS: p[paramStartTLS] == paramTrue, insecure: p[paramInsecure] == paramTrue,
+			groupsAs: p[paramGroupsAs], groupBaseDN: p[paramGroupBaseDN], groupFilter: p[paramGroupFilter],
+		}.options(p[paramFilter])
+		if err != nil {
+			return nil, nil, err
+		}
+		if opts.Mapping, err = jobMapping(p); err != nil {
+			return nil, nil, err
+		}
+		return ldapsource.New(), opts, nil
 	case sqlsource.Name:
 		// The DSN is never a param: it comes from a file or $SQL_DSN.
 		opts, err := sqlFlags{
@@ -200,7 +223,7 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 		}
 		return azureb2c.New(client), opts, nil
 	default:
-		return nil, nil, fmt.Errorf("unsupported source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", and \"azure-ad-b2c\")", name)
+		return nil, nil, fmt.Errorf("unsupported source %q (supports \"flatfile\", \"sql\", \"kratos\", \"keycloak\", \"firebase\", \"auth0\", \"azure-ad-b2c\", and \"ldap\")", name)
 	}
 }
 

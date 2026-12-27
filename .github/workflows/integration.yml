@@ -275,6 +275,29 @@ jobs:
         env:
           STORAGE_EMULATOR_HOST: 127.0.0.1:4443
 
+  ldap:
+    name: LDAP source (OpenLDAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start OpenLDAP
+        run: |
+          docker compose -f .docker/openldap/docker-compose.yml up --build --wait
+          docker compose -f .docker/openldap/docker-compose.yml cp openldap:/etc/ldap-tls/ca.crt "$RUNNER_TEMP/ldap-ca.crt"
+      - name: Test
+        run: go test ./pkg/connector/ldapsource/... -run TestLiveLDAP -count=1 -v
+        env:
+          LDAP_URL: ldap://127.0.0.1:3389
+          LDAPS_URL: ldaps://127.0.0.1:6636
+          LDAP_CA_FILE: ${{ runner.temp }}/ldap-ca.crt
+      - name: OpenLDAP logs
+        if: failure()
+        run: docker compose -f .docker/openldap/docker-compose.yml logs
+
   azblob:
     name: Storage azblob:// (Azurite)
     runs-on: ubuntu-latest

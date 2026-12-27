@@ -244,7 +244,7 @@ func translateHMAC(p cmf.Password) (Auth0Hash, error) {
 			payloadKeyHash: map[string]any{
 				payloadKeyValue:    p.Hash.Value,
 				payloadKeyEncoding: string(p.Hash.Encoding),
-				"digest":           p.Hash.Digest,
+				keyDigest:          p.Hash.Digest,
 				// Auth0 nests the HMAC key under hash; a top-level key is rejected.
 				"key": map[string]any{payloadKeyValue: p.Key.Value, payloadKeyEncoding: string(p.Key.Encoding)},
 			},
