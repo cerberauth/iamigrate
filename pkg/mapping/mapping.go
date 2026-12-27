@@ -177,10 +177,13 @@ type RecordMapping struct {
 // "data.users". Organizations, Roles and Memberships describe the source's
 // other files, when it has them.
 type Mapping struct {
-	Target        string                  `yaml:"target"`
-	ConnectionID  string                  `yaml:"connection_id,omitempty"`
-	RecordsPath   string                  `yaml:"records_path,omitempty"`
-	Fields        []FieldMapping          `yaml:"fields,omitempty"`
+	Target       string         `yaml:"target"`
+	ConnectionID string         `yaml:"connection_id,omitempty"`
+	RecordsPath  string         `yaml:"records_path,omitempty"`
+	Fields       []FieldMapping `yaml:"fields,omitempty"`
+	// Identities says what a source's own sign-in types are, e.g.
+	// {employeeId: username} (azure-ad-b2c source): email, username or phone.
+	Identities    map[string]string       `yaml:"identities,omitempty"`
 	Organizations *RecordMapping          `yaml:"organizations,omitempty"`
 	Roles         *RecordMapping          `yaml:"roles,omitempty"`
 	Memberships   *RecordMapping          `yaml:"memberships,omitempty"`

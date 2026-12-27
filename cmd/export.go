@@ -79,8 +79,8 @@ func newExportCmd() *cobra.Command {
 
 			var fileMapping mapping.Mapping
 			if mapPath != "" {
-				if source != flatfile.Name && source != sqlsource.Name {
-					return fmt.Errorf("--mapping only applies to --source %s and %s", flatfile.Name, sqlsource.Name)
+				if source != flatfile.Name && source != sqlsource.Name && source != azureb2c.Name {
+					return fmt.Errorf("--mapping only applies to --source %s, %s and %s", flatfile.Name, sqlsource.Name, azureb2c.Name)
 				}
 				var err error
 				if fileMapping, err = mapping.Load(mapPath); err != nil {
@@ -207,6 +207,7 @@ func newExportCmd() *cobra.Command {
 			case auth0.Name:
 				src, opts = auth0.New(a0Client), a0Export
 			case azureb2c.Name:
+				azExport.Mapping = fileMapping
 				src, opts = azureb2c.New(azClient), azExport
 			case sqlsource.Name:
 				sqlExport.Mapping = fileMapping
@@ -262,12 +263,15 @@ func newExportCmd() *cobra.Command {
 			m := mapping.Scaffold("", "", appKeys, userKeys)
 			// Keep how the file's columns were read next to the export, and
 			// don't lose it when --mapping is the file written here.
-			m.RecordsPath, m.Fields = fileMapping.RecordsPath, fileMapping.Fields
+			m.RecordsPath, m.Fields, m.Identities = fileMapping.RecordsPath, fileMapping.Fields, fileMapping.Identities
 			m.Organizations, m.Roles, m.Memberships = fileMapping.Organizations, fileMapping.Roles, fileMapping.Memberships
 			if err := mapping.Save(storage.Join(outDir, "mapping.yaml"), m); err != nil {
 				return err
 			}
 
+			if n := len(manifest.DroppedIdentifiers); n > 0 {
+				fmt.Fprintf(cmd.ErrOrStderr(), "iamigrate: %d sign-in identities were left out: see dropped_identifiers in the manifest\n", n)
+			}
 			fmt.Fprintf(cmd.OutOrStdout(), "exported %d users -> %s (%d skipped)\n",
 				manifest.RecordCount, usersPath, len(manifest.SkippedRecords))
 			return nil
@@ -278,7 +282,7 @@ func newExportCmd() *cobra.Command {
 	_ = cmd.MarkFlagRequired("source")
 	cmd.Flags().StringVar(&in, "in", "", "input file path (flatfile source), or a kc.sh export realm file or directory (keycloak source)")
 	cmd.Flags().StringVar(&format, "format", "csv", "input format: csv|json (flatfile source)")
-	cmd.Flags().StringVar(&mapPath, "mapping", "", "mapping.yaml path renaming the file's or query's own columns into CMF fields, and its export strategies (export.user, ids.target) (flatfile and sql sources)")
+	cmd.Flags().StringVar(&mapPath, "mapping", "", "mapping.yaml path renaming the file's or query's own columns into CMF fields, its export strategies (export.user, ids.target) and custom sign-in types (flatfile, sql and azure-ad-b2c sources)")
 	ffDirectory.register(cmd)
 	sqlOpts.register(cmd)
 	cmd.Flags().StringVar(&outDir, "out", "./export/", "output directory")

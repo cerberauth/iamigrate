@@ -117,6 +117,13 @@ type SkippedRecord struct {
 	Reason   string `json:"reason"`
 }
 
+// DroppedIdentifier is a way a user signs in that was left out.
+type DroppedIdentifier struct {
+	SourceID string `json:"source_id"`
+	Kind     string `json:"kind"`
+	Value    string `json:"value"`
+}
+
 // Manifest summarizes an export run: record counts, per-algorithm hash
 // counts, non-portable MFA counts, any skipped records, and the SHA-256 of
 // each file the export wrote.
@@ -129,6 +136,8 @@ type Manifest struct {
 	// manifest, to the hex SHA-256 of its bytes as stored. validate and
 	// import check a file against it when it is there.
 	Files map[string]string `json:"files,omitempty"`
+	// DroppedIdentifiers are the ways users sign in the export left out.
+	DroppedIdentifiers []DroppedIdentifier `json:"dropped_identifiers,omitempty"`
 }
 
 // ImportError is a single user's failure during a target import.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector"
 	"github.com/cerberauth/iamigrate/pkg/connector/azureb2c"
+	"github.com/cerberauth/iamigrate/pkg/mapping"
 	"github.com/stretchr/testify/require"
 )
 
@@ -93,10 +95,40 @@ func TestExportMapsGraphUsersToCMF(t *testing.T) {
 	require.Nil(t, ada.Password)
 	require.Equal(t, azureb2c.Name, ada.Provenance.SourceConnector)
 	require.Equal(t, map[string]any{"Tier": "gold"}, ada.UserMetadata)
-	require.Equal(t, map[string]any{"federated_identities": []any{map[string]any{"issuer": "google.com", "id": "1234"}}}, ada.AppMetadata)
+	require.Empty(t, ada.AppMetadata)
+	require.Equal(t, []cmf.LinkedIdentity{{Kind: cmf.LinkFederated, Provider: "google.com", Subject: "1234"}}, ada.LinkedIdentities)
 
 	require.True(t, users[1].Blocked)
 	require.Equal(t, "bob@example.com", users[1].Emails[0].Value)
+}
+
+func TestExportKeepsEveryLocalIdentity(t *testing.T) {
+	page := `{"value":[{"id":"u1","mail":"contact@example.com","mobilePhone":"+33600000000",
+	  "identities":[
+	    {"signInType":"userName","issuerAssignedId":"ada"},
+	    {"signInType":"userName","issuerAssignedId":"countess"},
+	    {"signInType":"emailAddress","issuerAssignedId":"ada@example.com"},
+	    {"signInType":"emailAddress1","issuerAssignedId":"ada@work.example"},
+	    {"signInType":"phoneNumber","issuerAssignedId":"+33611111111"},
+	    {"signInType":"employeeId","issuerAssignedId":"E42"},
+	    {"signInType":"badge","issuerAssignedId":"B7"}]}]}`
+	users, manifest, _ := export(t, azureb2c.ExportOptions{
+		Mapping: mapping.Mapping{Identities: map[string]string{"employeeId": "username"}},
+	}, page)
+
+	require.Len(t, users, 1)
+	u := users[0]
+	require.Equal(t, "ada", u.Username)
+	require.Equal(t, []cmf.Contact{{Value: "ada@example.com", Primary: true}, {Value: "ada@work.example"}, {Value: "contact@example.com"}}, u.Emails)
+	require.Equal(t, []cmf.Contact{{Value: "+33611111111", Primary: true}, {Value: "+33600000000"}}, u.Phones)
+	require.Equal(t, []cmf.LinkedIdentity{{Kind: cmf.LinkLocal, Username: "countess"}, {Kind: cmf.LinkLocal, Username: "E42"}}, u.LinkedIdentities)
+	require.Equal(t, []connector.DroppedIdentifier{{SourceID: "u1", Kind: "badge", Value: "B7"}}, manifest.DroppedIdentifiers)
+}
+
+func TestExportRejectsAnUnknownIdentityKind(t *testing.T) {
+	_, err := azureb2c.New(azureb2c.NewClient("tok")).Export(context.Background(), cmf.NewPlainWriter(io.Discard),
+		azureb2c.ExportOptions{Mapping: mapping.Mapping{Identities: map[string]string{"badge": "card"}}})
+	require.ErrorContains(t, err, `identities.badge: "card" is not email, username, or phone`)
 }
 
 func TestExportSkipsUsersWithoutAnIdentifier(t *testing.T) {
