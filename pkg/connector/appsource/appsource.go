@@ -36,6 +36,9 @@ type App struct {
 	Related func(Dialect) string
 	// User reads one row of Query, with the Related rows of its id column.
 	User func(row Record, related []Record) Account
+	// WithSecret, when set, completes an account with the application's own
+	// secret, which its database doesn't hold.
+	WithSecret func(a *Account, secret string)
 }
 
 // Record is a row, by lowercase column name. A NULL column is empty.
@@ -135,6 +138,13 @@ func Has(name string) bool {
 	return ok
 }
 
+// TakesSecret reports whether the application name takes a secret.
+func TakesSecret(name string) bool {
+	appsMu.RLock()
+	defer appsMu.RUnlock()
+	return apps[name].WithSecret != nil
+}
+
 // ExportOptions configures an export from an application's database.
 type ExportOptions struct {
 	connector.BaseExportOptions
@@ -145,6 +155,9 @@ type ExportOptions struct {
 	// Query replaces the built-in users query, for a customized schema. It
 	// must return the columns the built-in one does.
 	Query string
+	// Secret is the application's own, for one that takes one (see
+	// TakesSecret).
+	Secret string
 	// Mapping is as for the sql source.
 	Mapping mapping.Mapping
 }
@@ -176,6 +189,9 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 	if err != nil {
 		return connector.Manifest{}, err
 	}
+	if opts.Secret != "" && c.app.WithSecret == nil {
+		return connector.Manifest{}, fmt.Errorf("%s takes no --app-secret", c.app.Name)
+	}
 	query := opts.Query
 	if strings.TrimSpace(query) == "" {
 		query = c.app.Query(d)
@@ -192,7 +208,7 @@ func (c *Connector) Export(ctx context.Context, w *cmf.Writer, eo connector.Expo
 				r := record(row)
 				byUser[r.Get("user_id")] = append(byUser[r.Get("user_id")], r)
 			}
-			return &rows{app: c.app, rows: users, related: byUser, accounts: accounts}
+			return &rows{app: c.app, secret: opts.Secret, rows: users, related: byUser, accounts: accounts}
 		},
 		Finish: func(u *cmf.User, row map[string]string) {
 			a, ok := take(accounts, u, row)
@@ -271,6 +287,7 @@ func take(accounts map[string]Account, u *cmf.User, row map[string]string) (Acco
 // keeping what a flat record can't hold for Finish.
 type rows struct {
 	app      App
+	secret   string
 	rows     flatfile.RowReader
 	related  map[string][]Record
 	accounts map[string]Account
@@ -287,6 +304,9 @@ func (r *rows) Next() (map[string]string, error) {
 	}
 	rec := record(row)
 	a := r.app.User(rec, r.related[rec.Get("id")])
+	if r.secret != "" {
+		r.app.WithSecret(&a, r.secret)
+	}
 	out := map[string]string{
 		"source_id": a.ID, "email": a.Email, "username": a.Username,
 		"given_name": a.GivenName, "family_name": a.FamilyName, "locale": a.Locale,

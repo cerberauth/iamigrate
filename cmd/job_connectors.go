@@ -265,7 +265,7 @@ func jobSource(j *jobs.Job) (connector.SourceConnector, connector.ExportOptions,
 func jobAppSource(name string, p map[string]string) (connector.SourceConnector, connector.ExportOptions, error) {
 	flags := sqlFlags{driver: p[paramDriver], dsnFile: p[paramDSNFile], query: p[paramQuery]}
 	flags.tablePrefix, flags.tablePrefixSet = p[paramTablePrefix]
-	opts, err := flags.appOptions()
+	opts, err := flags.appOptions(name)
 	if err != nil {
 		return nil, nil, err
 	}
