@@ -302,6 +302,7 @@ A password hashed in a way iamigrate can't carry is kept as non-portable, and it
 |---|---|---|
 | `drupal` (8 and later) | bcrypt (10.1+), Argon2 | `$S$` and `$P$` hashes of earlier versions |
 | `joomla` (`--table-prefix` required) | bcrypt, Argon2, MD5 and salted MD5 | phpass (`$P$`) |
+| `mediawiki` (1.24 and later; blocks aren't read) | PBKDF2, bcrypt, Argon2, `:A:` MD5 | salted `:B:` and layered hashes |
 
 ## Migrating from an LDAP directory
 
