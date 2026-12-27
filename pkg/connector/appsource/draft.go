@@ -211,10 +211,8 @@ func (d *Draft) loginValues() []Value {
 }
 
 // updates are the columns to change of the user the application already has
-// as existing.
-func (d *Draft) updates(existing Record, key string) []Value {
-	have := d.s.app.Read(existing)
-	hasPassword := have.Password != nil
+// as existing, with a password or not.
+func (d *Draft) updates(existing Record, key string, hasPassword bool) []Value {
 	if hasPassword {
 		d.reset = false
 	}

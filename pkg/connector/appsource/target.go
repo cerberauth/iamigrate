@@ -62,6 +62,9 @@ type TargetApp struct {
 	// NoPassword returns what is stored for a user without a password: a
 	// value no password matches, and that can be reset.
 	NoPassword func() any
+	// PasswordRow is the row of another table holding a user's password, for
+	// an application that doesn't keep it in the users one.
+	PasswordRow *Related
 	// Fill sets the columns of the user's row.
 	Fill func(d *Draft) error
 	// Validate, when set, reports what else the application would refuse.
@@ -398,7 +401,11 @@ func (st *statement) add(text string) { st.text.WriteString(text) }
 
 // arg writes the placeholder of the value of a column.
 func (st *statement) arg(c column, v any) {
-	st.args = append(st.args, st.s.bind(c, v))
+	v = st.s.bind(c, v)
+	if arg := st.s.engine.Arg; arg != nil {
+		v = arg(c.typeName, v)
+	}
+	st.args = append(st.args, v)
 	if p := st.s.engine.Placeholder; p != nil {
 		st.add(p(len(st.args)))
 		return
@@ -739,7 +746,11 @@ func (s *session) write(ctx context.Context, d *Draft, upsert bool) (id string, 
 		return "", false, err
 	}
 	if existing != nil {
-		if err := s.update(ctx, tx, s.app.Users, d.updates(existing, keyColumn), []Value{{idColumn.name, id}}); err != nil {
+		hasPassword, err := s.hasPassword(ctx, tx, existing, id)
+		if err != nil {
+			return "", false, err
+		}
+		if err := s.update(ctx, tx, s.app.Users, d.updates(existing, keyColumn, hasPassword), []Value{{idColumn.name, id}}); err != nil {
 			return "", false, err
 		}
 	} else {
@@ -772,6 +783,21 @@ func (s *session) write(ctx context.Context, d *Draft, upsert bool) (id string, 
 	created := existing == nil || s.written[id].created
 	s.written[id] = writtenUser{source: d.User.SourceID, created: created}
 	return id, !created, nil
+}
+
+// hasPassword reports whether the user id, whose row is existing, has a
+// password.
+func (s *session) hasPassword(ctx context.Context, tx *sql.Tx, existing Record, id string) (bool, error) {
+	row := s.app.PasswordRow
+	if row == nil {
+		return s.app.Read(existing).Password != nil, nil
+	}
+	st := s.statement("SELECT * FROM " + s.table(row.Table) + " WHERE ")
+	if err := st.list(row.Table, append([]Value{{s.app.Owned[row.Table], id}}, row.Key...), " AND "); err != nil {
+		return false, err
+	}
+	rows, err := s.query(ctx, tx, st)
+	return len(rows) > 0, err
 }
 
 func isNumber(v string) bool {

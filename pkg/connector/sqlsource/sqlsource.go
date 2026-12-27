@@ -53,6 +53,9 @@ type Engine struct {
 	// Placeholder returns the engine's marker of a statement's nth argument,
 	// from 1. Unset, it is "?".
 	Placeholder func(n int) string
+	// Arg, when set, converts a statement's argument compared with, or stored
+	// in, a column of this database type name.
+	Arg func(typeName string, v any) any
 }
 
 // Querier is what a query runs on: a connection or a transaction.
