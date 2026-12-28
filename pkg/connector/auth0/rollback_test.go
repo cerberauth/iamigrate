@@ -14,8 +14,8 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/dnaeon/go-vcr.v3/cassette"
-	"gopkg.in/dnaeon/go-vcr.v3/recorder"
+	"gopkg.in/dnaeon/go-vcr.v4/pkg/cassette"
+	"gopkg.in/dnaeon/go-vcr.v4/pkg/recorder"
 )
 
 // fakeUsersServer serves Get User and Delete User for the user_ids in
@@ -84,9 +84,8 @@ func TestDeleteUsersRecordedCassette(t *testing.T) {
 	reqs := deleteRequests(bcryptUser("u1"), u2, bcryptUser("u3"))
 
 	cassettePath := filepath.Join(t.TempDir(), "rollback")
-	rec, err := recorder.New(cassettePath)
+	rec, err := recorder.New(cassettePath, recorder.WithMatcher(requestURIMatcher))
 	require.NoError(t, err)
-	rec.SetMatcher(requestURIMatcher)
 	client := auth0.NewClient(server.URL, "test-token")
 	client.HTTP = rec.GetDefaultClient()
 
@@ -104,9 +103,8 @@ func TestDeleteUsersRecordedCassette(t *testing.T) {
 	require.Equal(t, want, report)
 	require.ElementsMatch(t, []string{"auth0|u1", "auth0|custom-2"}, deleted())
 
-	replay, err := recorder.NewWithOptions(&recorder.Options{CassetteName: cassettePath, Mode: recorder.ModeReplayOnly})
+	replay, err := recorder.New(cassettePath, recorder.WithMode(recorder.ModeReplayOnly), recorder.WithMatcher(requestURIMatcher))
 	require.NoError(t, err)
-	replay.SetMatcher(requestURIMatcher)
 	defer replay.Stop()
 	replayClient := auth0.NewClient("http://127.0.0.1:1", "test-token")
 	replayClient.HTTP = replay.GetDefaultClient()

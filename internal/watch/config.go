@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/cerberauth/x/fsx"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // DefaultInterval is how often a watcher lists its bucket by default.

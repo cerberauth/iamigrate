@@ -15,8 +15,8 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/cmf"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/dnaeon/go-vcr.v3/cassette"
-	"gopkg.in/dnaeon/go-vcr.v3/recorder"
+	"gopkg.in/dnaeon/go-vcr.v4/pkg/cassette"
+	"gopkg.in/dnaeon/go-vcr.v4/pkg/recorder"
 )
 
 // fakeAuth0Server mimics just enough of the Management API's bulk import
@@ -107,9 +107,8 @@ func TestRunBulkImportRecordedCassette(t *testing.T) {
 
 	cassettePath := filepath.Join(t.TempDir(), "bulk-import")
 
-	rec, err := recorder.New(cassettePath)
+	rec, err := recorder.New(cassettePath, recorder.WithMatcher(pathAndBodyMatcher))
 	require.NoError(t, err)
-	rec.SetMatcher(pathAndBodyMatcher)
 
 	client := auth0.NewClient(server.URL, "test-token")
 	client.HTTP = rec.GetDefaultClient()
@@ -126,12 +125,8 @@ func TestRunBulkImportRecordedCassette(t *testing.T) {
 
 	// Replay: point at a bogus, unreachable host. If replay actually
 	// avoids the network (using only the cassette), this succeeds anyway.
-	replayRec, err := recorder.NewWithOptions(&recorder.Options{
-		CassetteName: cassettePath,
-		Mode:         recorder.ModeReplayOnly,
-	})
+	replayRec, err := recorder.New(cassettePath, recorder.WithMode(recorder.ModeReplayOnly), recorder.WithMatcher(pathAndBodyMatcher))
 	require.NoError(t, err)
-	replayRec.SetMatcher(pathAndBodyMatcher)
 	defer replayRec.Stop()
 
 	replayClient := auth0.NewClient("http://127.0.0.1:1", "test-token")

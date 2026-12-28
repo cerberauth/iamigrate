@@ -8,7 +8,7 @@
 #   docker compose -f .docker/vault/docker-compose.yml down -v
 services:
   vault:
-    image: ${VAULT_IMAGE:-hashicorp/vault:2.2.2} # renovate: datasource=docker depName=hashicorp/vault
+    image: ${VAULT_IMAGE:-hashicorp/vault:2.2.3} # renovate: datasource=docker depName=hashicorp/vault
     cap_add:
       - IPC_LOCK
     environment:

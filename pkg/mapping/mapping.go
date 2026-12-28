@@ -8,7 +8,7 @@ import (
 	"fmt"
 
 	"github.com/cerberauth/iamigrate/pkg/storage"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // FieldMapping pairs one source field with the CMF field it was written to

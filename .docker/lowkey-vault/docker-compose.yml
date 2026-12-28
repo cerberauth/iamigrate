@@ -9,7 +9,7 @@
 #   docker compose -f .docker/lowkey-vault/docker-compose.yml down -v
 services:
   lowkey-vault:
-    image: nagyesta/lowkey-vault:7.4.38 # renovate: datasource=docker depName=nagyesta/lowkey-vault
+    image: nagyesta/lowkey-vault:8.0.0 # renovate: datasource=docker depName=nagyesta/lowkey-vault
     ports:
       - "127.0.0.1:8443:8443"
     environment:

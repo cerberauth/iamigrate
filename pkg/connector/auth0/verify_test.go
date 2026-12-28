@@ -14,8 +14,8 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector"
 	"github.com/cerberauth/iamigrate/pkg/connector/auth0"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/dnaeon/go-vcr.v3/cassette"
-	"gopkg.in/dnaeon/go-vcr.v3/recorder"
+	"gopkg.in/dnaeon/go-vcr.v4/pkg/cassette"
+	"gopkg.in/dnaeon/go-vcr.v4/pkg/recorder"
 )
 
 func TestConnectorVerifyLooksUpByEmailUsernameOrPhone(t *testing.T) {
@@ -146,9 +146,8 @@ func TestConnectorVerifyRecordedCassette(t *testing.T) {
 	}
 
 	cassettePath := filepath.Join(t.TempDir(), "verify")
-	rec, err := recorder.New(cassettePath)
+	rec, err := recorder.New(cassettePath, recorder.WithMatcher(queryMatcher))
 	require.NoError(t, err)
-	rec.SetMatcher(queryMatcher)
 	client := auth0.NewClient(server.URL, "test-token")
 	client.HTTP = rec.GetDefaultClient()
 
@@ -159,12 +158,8 @@ func TestConnectorVerifyRecordedCassette(t *testing.T) {
 	require.True(t, report.CountMismatch())
 
 	// Replay against an unreachable host: only the cassette can answer.
-	replayRec, err := recorder.NewWithOptions(&recorder.Options{
-		CassetteName: cassettePath,
-		Mode:         recorder.ModeReplayOnly,
-	})
+	replayRec, err := recorder.New(cassettePath, recorder.WithMode(recorder.ModeReplayOnly), recorder.WithMatcher(queryMatcher))
 	require.NoError(t, err)
-	replayRec.SetMatcher(queryMatcher)
 	defer replayRec.Stop()
 	replayClient := auth0.NewClient("http://127.0.0.1:1", "test-token")
 	replayClient.HTTP = replayRec.GetDefaultClient()

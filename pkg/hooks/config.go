@@ -16,7 +16,7 @@ import (
 
 	"github.com/cerberauth/iamigrate/pkg/secret"
 	"github.com/cerberauth/iamigrate/pkg/storage"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Defaults for a webhook that doesn't set them.
@@ -85,25 +85,16 @@ type Refs []Ref
 // UnmarshalYAML accepts a reference or a list of references, rejecting
 // unknown keys in either, like the file's own decoder does.
 func (r *Refs) UnmarshalYAML(n *yaml.Node) error {
-	strict := func(v any) error {
-		b, err := yaml.Marshal(n)
-		if err != nil {
-			return err
-		}
-		dec := yaml.NewDecoder(bytes.NewReader(b))
-		dec.KnownFields(true)
-		return dec.Decode(v)
-	}
 	switch n.Kind {
 	case yaml.MappingNode:
 		var one Ref
-		if err := strict(&one); err != nil {
+		if err := strictDecode(n, &one); err != nil {
 			return err
 		}
 		*r = Refs{one}
 	case yaml.SequenceNode:
 		var many []Ref
-		if err := strict(&many); err != nil {
+		if err := strictDecode(n, &many); err != nil {
 			return err
 		}
 		if len(many) == 0 {
