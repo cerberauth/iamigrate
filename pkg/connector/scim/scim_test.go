@@ -18,8 +18,8 @@ import (
 	"github.com/cerberauth/iamigrate/pkg/connector/scim"
 	"github.com/cerberauth/iamigrate/pkg/mapping"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/dnaeon/go-vcr.v3/cassette"
-	"gopkg.in/dnaeon/go-vcr.v3/recorder"
+	"gopkg.in/dnaeon/go-vcr.v4/pkg/cassette"
+	"gopkg.in/dnaeon/go-vcr.v4/pkg/recorder"
 )
 
 // The address and token of .docker/scimply, which the cassette was recorded
@@ -137,12 +137,18 @@ func TestRoundTripCassette(t *testing.T) {
 	if os.Getenv("SCIM_RECORD") != "" {
 		mode = recorder.ModeRecordOnly
 	}
-	rec, err := recorder.NewWithOptions(&recorder.Options{CassetteName: "testdata/roundtrip", Mode: mode, SkipRequestLatency: true})
+	rec, err := recorder.New("testdata/roundtrip",
+		recorder.WithMode(mode),
+		recorder.WithSkipRequestLatency(true),
+		// The default matcher compares headers and bodies too, so a changed
+		// request fails the replay. The token is the one header not saved.
+		recorder.WithMatcher(cassette.NewDefaultMatcher(cassette.WithIgnoreAuthorization())),
+		recorder.WithHook(func(i *cassette.Interaction) error {
+			delete(i.Request.Headers, "Authorization")
+			return nil
+		}, recorder.BeforeSaveHook),
+	)
 	require.NoError(t, err)
-	rec.AddHook(func(i *cassette.Interaction) error {
-		delete(i.Request.Headers, "Authorization")
-		return nil
-	}, recorder.BeforeSaveHook)
 	defer func() { require.NoError(t, rec.Stop()) }()
 
 	client := scim.NewClient(recordedURL, recordedToken)

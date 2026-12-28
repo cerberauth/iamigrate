@@ -1,4 +1,4 @@
-FROM alpine:3.22
+FROM alpine:3.25
 
 RUN apk add --no-cache openldap openldap-back-mdb openldap-passwd-argon2 openldap-passwd-pbkdf2 openldap-clients openssl
 

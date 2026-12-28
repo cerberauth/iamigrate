@@ -9,7 +9,7 @@
 #   docker compose -f .docker/postgres/docker-compose.yml down -v
 services:
   postgres:
-    image: postgres:${POSTGRES_VERSION:-18-alpine} # renovate: datasource=docker depName=postgres
+    image: postgres:${POSTGRES_VERSION:-19-alpine} # renovate: datasource=docker depName=postgres
     environment:
       - POSTGRES_DB=iamigrate
       - POSTGRES_USER=iamigrate

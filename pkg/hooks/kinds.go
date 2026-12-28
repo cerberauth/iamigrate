@@ -1,13 +1,12 @@
 package hooks
 
 import (
-	"bytes"
 	"fmt"
 	"sort"
 	"strings"
 	"sync"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 const webhookKind = "webhook"
@@ -129,15 +128,9 @@ func (h *HandlerConfig) UnmarshalYAML(n *yaml.Node) error {
 }
 
 // strictDecode decodes n into v, rejecting unknown keys like the file's own
-// decoder does (yaml.Node.Decode doesn't).
+// decoder does (yaml.Node.Decode doesn't). Errors keep n's line numbers.
 func strictDecode(n *yaml.Node, v any) error {
-	b, err := yaml.Marshal(n)
-	if err != nil {
-		return err
-	}
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	return dec.Decode(v)
+	return n.Load(v, yaml.WithKnownFields())
 }
 
 // Kind is the handler's kind, "" when none is set.

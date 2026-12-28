@@ -28,7 +28,7 @@ services:
 
   mariadb:
     <<: *server
-    image: ${MARIADB_IMAGE:-mariadb:11.8} # renovate: datasource=docker depName=mariadb
+    image: ${MARIADB_IMAGE:-mariadb:12.3} # renovate: datasource=docker depName=mariadb
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 3s

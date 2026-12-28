@@ -1,5 +1,28 @@
 {
   "extends": ["github>cerberauth/renovate-config"],
+  "packageRules": [
+    {
+      "description": "The kmsg/v2 tags date from 2023 and are older than the v1 line franz-go depends on.",
+      "matchPackageNames": ["github.com/twmb/franz-go/pkg/kmsg"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "LocalStack 2026.x and later need an auth token to start.",
+      "matchPackageNames": ["localstack/localstack"],
+      "allowedVersions": "<5"
+    },
+    {
+      "description": "MySQL 26.x are short-lived innovation releases: stay on long-term support. Raise the bound when the next LTS is out.",
+      "matchPackageNames": ["mysql"],
+      "allowedVersions": "<26"
+    },
+    {
+      "description": "MariaDB 13.x are rolling releases: stay on long-term support. Raise the bound when the next LTS is out.",
+      "matchPackageNames": ["mariadb"],
+      "allowedVersions": "<13"
+    }
+  ],
   "customManagers": [
     {
       "customType": "regex",

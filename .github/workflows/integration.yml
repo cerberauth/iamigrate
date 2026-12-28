@@ -84,7 +84,7 @@ jobs:
         # and the matrix would test the same thing three times. Drop an older
         # entry by hand once its vendor stops supporting it.
         include:
-          - version: 26.8.3 # renovate: datasource=docker depName=quay.io/keycloak/keycloak
+          - version: 26.8.4 # renovate: datasource=docker depName=quay.io/keycloak/keycloak
           - version: 26.6.4
           - version: 26.4.7
     steps:
@@ -138,8 +138,8 @@ jobs:
         # The newest major and the oldest one still supported. Only the first
         # entry has a "renovate:" comment, so Renovate bumps it.
         include:
-          - version: 18-alpine # renovate: datasource=docker depName=postgres
-          - version: 14-alpine
+          - version: 19-alpine # renovate: datasource=docker depName=postgres
+          - version: 15-alpine
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -193,6 +193,7 @@ jobs:
           - {service: mysql, image: "mysql:9.7"}
           - {service: mariadb, image: "mariadb:10.11"}
           - {service: mariadb, image: "mariadb:11.8"}
+          - {service: mariadb, image: "mariadb:12.3"}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -409,7 +410,7 @@ jobs:
       matrix:
         include:
           - name: Vault
-            image: hashicorp/vault:2.2.2 # renovate: datasource=docker depName=hashicorp/vault
+            image: hashicorp/vault:2.2.3 # renovate: datasource=docker depName=hashicorp/vault
           - name: OpenBao
             image: openbao/openbao:2.7.4 # renovate: datasource=docker depName=openbao/openbao
     steps:

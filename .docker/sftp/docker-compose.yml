@@ -10,7 +10,7 @@
 #   docker compose -f .docker/sftp/docker-compose.yml down -v
 services:
   sftp:
-    image: lscr.io/linuxserver/openssh-server:10.3_p1-r2-ls247
+    image: lscr.io/linuxserver/openssh-server:10.3_p1-r2-ls249
     environment:
       - PUID=1000
       - PGID=1000

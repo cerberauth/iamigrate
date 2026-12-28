@@ -7,13 +7,8 @@ interactions:
         proto_major: 1
         proto_minor: 1
         content_length: 451
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
         body: '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"externalId":"rec-ada","userName":"rec-ada","name":{"givenName":"ada","familyName":"Test"},"displayName":"ada Test","emails":[{"value":"rec-ada@example.com","primary":true}],"phoneNumbers":[{"value":"+12025550142","primary":true}],"active":true,"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"}}'
-        form: {}
         headers:
             Accept:
                 - application/scim+json
@@ -25,37 +20,29 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 677
-        uncompressed: false
         body: |
-            {"active":true,"displayName":"ada Test","emails":[{"primary":true,"value":"rec-ada@example.com"}],"externalId":"rec-ada","id":"f13108db1b6e55cc609f8494f56daa4f","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Users/f13108db1b6e55cc609f8494f56daa4f","resourceType":"User"},"name":{"familyName":"Test","givenName":"ada"},"phoneNumbers":[{"primary":true,"value":"+12025550142"}],"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"},"userName":"rec-ada"}
+            {"active":true,"displayName":"ada Test","emails":[{"primary":true,"value":"rec-ada@example.com"}],"externalId":"rec-ada","id":"e8b957d55fc194b8c20d1c01c804387b","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Users/e8b957d55fc194b8c20d1c01c804387b","resourceType":"User"},"name":{"familyName":"Test","givenName":"ada"},"phoneNumbers":[{"primary":true,"value":"+12025550142"}],"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"},"userName":"rec-ada"}
         headers:
             Content-Length:
                 - "677"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
             Location:
-                - http://127.0.0.1:18080/scim/v2/Users/f13108db1b6e55cc609f8494f56daa4f
+                - http://127.0.0.1:18080/scim/v2/Users/e8b957d55fc194b8c20d1c01c804387b
         status: 201 Created
         code: 201
-        duration: 841.306µs
+        duration: 871.357µs
     - id: 1
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 247
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
         body: '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"externalId":"rec-bob","userName":"rec-bob","name":{"givenName":"bob","familyName":"Test"},"displayName":"bob Test","emails":[{"value":"rec-bob@example.com","primary":true}],"active":false}'
-        form: {}
         headers:
             Accept:
                 - application/scim+json
@@ -67,37 +54,35 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 473
-        uncompressed: false
         body: |
-            {"active":false,"displayName":"bob Test","emails":[{"primary":true,"value":"rec-bob@example.com"}],"externalId":"rec-bob","id":"4a3ed0459aed1a5a0df82f8496dba951","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Users/4a3ed0459aed1a5a0df82f8496dba951","resourceType":"User"},"name":{"familyName":"Test","givenName":"bob"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"rec-bob"}
+            {"active":false,"displayName":"bob Test","emails":[{"primary":true,"value":"rec-bob@example.com"}],"externalId":"rec-bob","id":"5756082ef6baf521024f60732c67fef4","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Users/5756082ef6baf521024f60732c67fef4","resourceType":"User"},"name":{"familyName":"Test","givenName":"bob"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"rec-bob"}
         headers:
             Content-Length:
                 - "473"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
             Location:
-                - http://127.0.0.1:18080/scim/v2/Users/4a3ed0459aed1a5a0df82f8496dba951
+                - http://127.0.0.1:18080/scim/v2/Users/5756082ef6baf521024f60732c67fef4
         status: 201 Created
         code: 201
-        duration: 321.41µs
+        duration: 450.368µs
     - id: 2
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 0
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: ""
-        form: {}
+        form:
+            count:
+                - "100"
+            filter:
+                - externalId eq "organization:rec-acme"
+            startIndex:
+                - "1"
         headers:
             Accept:
                 - application/scim+json
@@ -107,10 +92,7 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 131
-        uncompressed: false
         body: |
             {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":0,"startIndex":1,"itemsPerPage":0,"Resources":[]}
         headers:
@@ -119,23 +101,18 @@ interactions:
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 200 OK
         code: 200
-        duration: 321.2µs
+        duration: 246.224µs
     - id: 3
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 121
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
         body: '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"],"externalId":"organization:rec-acme","displayName":"rec-acme"}'
-        form: {}
         headers:
             Accept:
                 - application/scim+json
@@ -147,79 +124,69 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 349
-        uncompressed: false
         body: |
-            {"displayName":"rec-acme","externalId":"organization:rec-acme","id":"b1d782ffb16315a6724b062ee256aa57","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Groups/b1d782ffb16315a6724b062ee256aa57","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}
+            {"displayName":"rec-acme","externalId":"organization:rec-acme","id":"c8b07f96982a498dbd9fd5433b31c311","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Groups/c8b07f96982a498dbd9fd5433b31c311","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}
         headers:
             Content-Length:
                 - "349"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
             Location:
-                - http://127.0.0.1:18080/scim/v2/Groups/b1d782ffb16315a6724b062ee256aa57
+                - http://127.0.0.1:18080/scim/v2/Groups/c8b07f96982a498dbd9fd5433b31c311
         status: 201 Created
         code: 201
-        duration: 225.927µs
+        duration: 238.254µs
     - id: 4
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 206
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: '{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"add","path":"members","value":[{"value":"f13108db1b6e55cc609f8494f56daa4f"},{"value":"4a3ed0459aed1a5a0df82f8496dba951"}]}]}'
-        form: {}
+        body: '{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"add","path":"members","value":[{"value":"e8b957d55fc194b8c20d1c01c804387b"},{"value":"5756082ef6baf521024f60732c67fef4"}]}]}'
         headers:
             Accept:
                 - application/scim+json
             Content-Type:
                 - application/scim+json
-        url: http://127.0.0.1:18080/scim/v2/Groups/b1d782ffb16315a6724b062ee256aa57
+        url: http://127.0.0.1:18080/scim/v2/Groups/c8b07f96982a498dbd9fd5433b31c311
         method: PATCH
       response:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 451
-        uncompressed: false
         body: |
-            {"displayName":"rec-acme","externalId":"organization:rec-acme","id":"b1d782ffb16315a6724b062ee256aa57","members":[{"value":"f13108db1b6e55cc609f8494f56daa4f"},{"value":"4a3ed0459aed1a5a0df82f8496dba951"}],"meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Groups/b1d782ffb16315a6724b062ee256aa57","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}
+            {"displayName":"rec-acme","externalId":"organization:rec-acme","id":"c8b07f96982a498dbd9fd5433b31c311","members":[{"value":"e8b957d55fc194b8c20d1c01c804387b"},{"value":"5756082ef6baf521024f60732c67fef4"}],"meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Groups/c8b07f96982a498dbd9fd5433b31c311","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}
         headers:
             Content-Length:
                 - "451"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
             Location:
-                - http://127.0.0.1:18080/scim/v2/Groups/b1d782ffb16315a6724b062ee256aa57
+                - http://127.0.0.1:18080/scim/v2/Groups/c8b07f96982a498dbd9fd5433b31c311
         status: 200 OK
         code: 200
-        duration: 265.278µs
+        duration: 359.147µs
     - id: 5
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 0
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: ""
-        form: {}
+        form:
+            count:
+                - "100"
+            filter:
+                - externalId eq "role:rec-admin"
+            startIndex:
+                - "1"
         headers:
             Accept:
                 - application/scim+json
@@ -229,10 +196,7 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 131
-        uncompressed: false
         body: |
             {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":0,"startIndex":1,"itemsPerPage":0,"Resources":[]}
         headers:
@@ -241,23 +205,18 @@ interactions:
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 200 OK
         code: 200
-        duration: 167.025µs
+        duration: 187.204µs
     - id: 6
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 115
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
         body: '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"],"externalId":"role:rec-admin","displayName":"rec-admin"}'
-        form: {}
         headers:
             Accept:
                 - application/scim+json
@@ -269,79 +228,69 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 343
-        uncompressed: false
         body: |
-            {"displayName":"rec-admin","externalId":"role:rec-admin","id":"a8a888f54aa35b121b686447eec9f666","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Groups/a8a888f54aa35b121b686447eec9f666","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}
+            {"displayName":"rec-admin","externalId":"role:rec-admin","id":"33baac2369d2ac6c035e42fe0d95160e","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Groups/33baac2369d2ac6c035e42fe0d95160e","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}
         headers:
             Content-Length:
                 - "343"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
             Location:
-                - http://127.0.0.1:18080/scim/v2/Groups/a8a888f54aa35b121b686447eec9f666
+                - http://127.0.0.1:18080/scim/v2/Groups/33baac2369d2ac6c035e42fe0d95160e
         status: 201 Created
         code: 201
-        duration: 205.836µs
+        duration: 255.275µs
     - id: 7
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 161
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: '{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"add","path":"members","value":[{"value":"f13108db1b6e55cc609f8494f56daa4f"}]}]}'
-        form: {}
+        body: '{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"add","path":"members","value":[{"value":"e8b957d55fc194b8c20d1c01c804387b"}]}]}'
         headers:
             Accept:
                 - application/scim+json
             Content-Type:
                 - application/scim+json
-        url: http://127.0.0.1:18080/scim/v2/Groups/a8a888f54aa35b121b686447eec9f666
+        url: http://127.0.0.1:18080/scim/v2/Groups/33baac2369d2ac6c035e42fe0d95160e
         method: PATCH
       response:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 400
-        uncompressed: false
         body: |
-            {"displayName":"rec-admin","externalId":"role:rec-admin","id":"a8a888f54aa35b121b686447eec9f666","members":[{"value":"f13108db1b6e55cc609f8494f56daa4f"}],"meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Groups/a8a888f54aa35b121b686447eec9f666","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}
+            {"displayName":"rec-admin","externalId":"role:rec-admin","id":"33baac2369d2ac6c035e42fe0d95160e","members":[{"value":"e8b957d55fc194b8c20d1c01c804387b"}],"meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Groups/33baac2369d2ac6c035e42fe0d95160e","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}
         headers:
             Content-Length:
                 - "400"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
             Location:
-                - http://127.0.0.1:18080/scim/v2/Groups/a8a888f54aa35b121b686447eec9f666
+                - http://127.0.0.1:18080/scim/v2/Groups/33baac2369d2ac6c035e42fe0d95160e
         status: 200 OK
         code: 200
-        duration: 252.128µs
+        duration: 231.434µs
     - id: 8
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 0
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: ""
-        form: {}
+        form:
+            count:
+                - "100"
+            filter:
+                - userName eq "rec-ada"
+            startIndex:
+                - "1"
         headers:
             Accept:
                 - application/scim+json
@@ -351,35 +300,33 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 807
-        uncompressed: false
         body: |
-            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"active":true,"displayName":"ada Test","emails":[{"primary":true,"value":"rec-ada@example.com"}],"externalId":"rec-ada","id":"f13108db1b6e55cc609f8494f56daa4f","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Users/f13108db1b6e55cc609f8494f56daa4f","resourceType":"User"},"name":{"familyName":"Test","givenName":"ada"},"phoneNumbers":[{"primary":true,"value":"+12025550142"}],"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"},"userName":"rec-ada"}]}
+            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"active":true,"displayName":"ada Test","emails":[{"primary":true,"value":"rec-ada@example.com"}],"externalId":"rec-ada","id":"e8b957d55fc194b8c20d1c01c804387b","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Users/e8b957d55fc194b8c20d1c01c804387b","resourceType":"User"},"name":{"familyName":"Test","givenName":"ada"},"phoneNumbers":[{"primary":true,"value":"+12025550142"}],"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"},"userName":"rec-ada"}]}
         headers:
             Content-Length:
                 - "807"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 200 OK
         code: 200
-        duration: 245.478µs
+        duration: 299.056µs
     - id: 9
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 0
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: ""
-        form: {}
+        form:
+            count:
+                - "100"
+            filter:
+                - userName eq "rec-bob"
+            startIndex:
+                - "1"
         headers:
             Accept:
                 - application/scim+json
@@ -389,35 +336,27 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 603
-        uncompressed: false
         body: |
-            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"active":false,"displayName":"bob Test","emails":[{"primary":true,"value":"rec-bob@example.com"}],"externalId":"rec-bob","id":"4a3ed0459aed1a5a0df82f8496dba951","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Users/4a3ed0459aed1a5a0df82f8496dba951","resourceType":"User"},"name":{"familyName":"Test","givenName":"bob"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"rec-bob"}]}
+            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"active":false,"displayName":"bob Test","emails":[{"primary":true,"value":"rec-bob@example.com"}],"externalId":"rec-bob","id":"5756082ef6baf521024f60732c67fef4","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Users/5756082ef6baf521024f60732c67fef4","resourceType":"User"},"name":{"familyName":"Test","givenName":"bob"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"rec-bob"}]}
         headers:
             Content-Length:
                 - "603"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 200 OK
         code: 200
-        duration: 216.757µs
+        duration: 256.835µs
     - id: 10
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 451
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
         body: '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"externalId":"rec-ada","userName":"rec-ada","name":{"givenName":"ada","familyName":"Test"},"displayName":"ada Test","emails":[{"value":"rec-ada@example.com","primary":true}],"phoneNumbers":[{"value":"+12025550142","primary":true}],"active":true,"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"}}'
-        form: {}
         headers:
             Accept:
                 - application/scim+json
@@ -429,10 +368,7 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 188
-        uncompressed: false
         body: |
             {"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":"409","scimType":"uniqueness","detail":"scimply: uniqueness constraint violation: userName \"rec-ada\" already exists"}
         headers:
@@ -441,23 +377,18 @@ interactions:
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 409 Conflict
         code: 409
-        duration: 247.928µs
+        duration: 289.535µs
     - id: 11
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 451
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
         body: '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"externalId":"rec-ada","userName":"rec-ada","name":{"givenName":"ada","familyName":"Test"},"displayName":"ada Test","emails":[{"value":"rec-ada@example.com","primary":true}],"phoneNumbers":[{"value":"+12025550142","primary":true}],"active":true,"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"}}'
-        form: {}
         headers:
             Accept:
                 - application/scim+json
@@ -469,10 +400,7 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 188
-        uncompressed: false
         body: |
             {"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":"409","scimType":"uniqueness","detail":"scimply: uniqueness constraint violation: userName \"rec-ada\" already exists"}
         headers:
@@ -481,23 +409,24 @@ interactions:
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 409 Conflict
         code: 409
-        duration: 226.067µs
+        duration: 272.035µs
     - id: 12
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 0
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: ""
-        form: {}
+        form:
+            count:
+                - "100"
+            filter:
+                - userName eq "rec-ada"
+            startIndex:
+                - "1"
         headers:
             Accept:
                 - application/scim+json
@@ -507,77 +436,61 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 807
-        uncompressed: false
         body: |
-            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"active":true,"displayName":"ada Test","emails":[{"primary":true,"value":"rec-ada@example.com"}],"externalId":"rec-ada","id":"f13108db1b6e55cc609f8494f56daa4f","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Users/f13108db1b6e55cc609f8494f56daa4f","resourceType":"User"},"name":{"familyName":"Test","givenName":"ada"},"phoneNumbers":[{"primary":true,"value":"+12025550142"}],"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"},"userName":"rec-ada"}]}
+            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"active":true,"displayName":"ada Test","emails":[{"primary":true,"value":"rec-ada@example.com"}],"externalId":"rec-ada","id":"e8b957d55fc194b8c20d1c01c804387b","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Users/e8b957d55fc194b8c20d1c01c804387b","resourceType":"User"},"name":{"familyName":"Test","givenName":"ada"},"phoneNumbers":[{"primary":true,"value":"+12025550142"}],"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"},"userName":"rec-ada"}]}
         headers:
             Content-Length:
                 - "807"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 200 OK
         code: 200
-        duration: 212.067µs
+        duration: 235.305µs
     - id: 13
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 451
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
         body: '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"externalId":"rec-ada","userName":"rec-ada","name":{"givenName":"ada","familyName":"Test"},"displayName":"ada Test","emails":[{"value":"rec-ada@example.com","primary":true}],"phoneNumbers":[{"value":"+12025550142","primary":true}],"active":true,"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"}}'
-        form: {}
         headers:
             Accept:
                 - application/scim+json
             Content-Type:
                 - application/scim+json
-        url: http://127.0.0.1:18080/scim/v2/Users/f13108db1b6e55cc609f8494f56daa4f
+        url: http://127.0.0.1:18080/scim/v2/Users/e8b957d55fc194b8c20d1c01c804387b
         method: PUT
       response:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 677
-        uncompressed: false
         body: |
-            {"active":true,"displayName":"ada Test","emails":[{"primary":true,"value":"rec-ada@example.com"}],"externalId":"rec-ada","id":"f13108db1b6e55cc609f8494f56daa4f","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Users/f13108db1b6e55cc609f8494f56daa4f","resourceType":"User"},"name":{"familyName":"Test","givenName":"ada"},"phoneNumbers":[{"primary":true,"value":"+12025550142"}],"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"},"userName":"rec-ada"}
+            {"active":true,"displayName":"ada Test","emails":[{"primary":true,"value":"rec-ada@example.com"}],"externalId":"rec-ada","id":"e8b957d55fc194b8c20d1c01c804387b","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Users/e8b957d55fc194b8c20d1c01c804387b","resourceType":"User"},"name":{"familyName":"Test","givenName":"ada"},"phoneNumbers":[{"primary":true,"value":"+12025550142"}],"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"},"userName":"rec-ada"}
         headers:
             Content-Length:
                 - "677"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
             Location:
-                - http://127.0.0.1:18080/scim/v2/Users/f13108db1b6e55cc609f8494f56daa4f
+                - http://127.0.0.1:18080/scim/v2/Users/e8b957d55fc194b8c20d1c01c804387b
         status: 200 OK
         code: 200
-        duration: 288.059µs
+        duration: 328.046µs
     - id: 14
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 247
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
         body: '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"externalId":"rec-bob","userName":"rec-bob","name":{"givenName":"bob","familyName":"Test"},"displayName":"bob Test","emails":[{"value":"rec-bob@example.com","primary":true}],"active":false}'
-        form: {}
         headers:
             Accept:
                 - application/scim+json
@@ -589,10 +502,7 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 188
-        uncompressed: false
         body: |
             {"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":"409","scimType":"uniqueness","detail":"scimply: uniqueness constraint violation: userName \"rec-bob\" already exists"}
         headers:
@@ -601,23 +511,24 @@ interactions:
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 409 Conflict
         code: 409
-        duration: 192.496µs
+        duration: 246.315µs
     - id: 15
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 0
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: ""
-        form: {}
+        form:
+            count:
+                - "100"
+            filter:
+                - userName eq "rec-bob"
+            startIndex:
+                - "1"
         headers:
             Accept:
                 - application/scim+json
@@ -627,77 +538,67 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 603
-        uncompressed: false
         body: |
-            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"active":false,"displayName":"bob Test","emails":[{"primary":true,"value":"rec-bob@example.com"}],"externalId":"rec-bob","id":"4a3ed0459aed1a5a0df82f8496dba951","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Users/4a3ed0459aed1a5a0df82f8496dba951","resourceType":"User"},"name":{"familyName":"Test","givenName":"bob"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"rec-bob"}]}
+            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"active":false,"displayName":"bob Test","emails":[{"primary":true,"value":"rec-bob@example.com"}],"externalId":"rec-bob","id":"5756082ef6baf521024f60732c67fef4","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Users/5756082ef6baf521024f60732c67fef4","resourceType":"User"},"name":{"familyName":"Test","givenName":"bob"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"rec-bob"}]}
         headers:
             Content-Length:
                 - "603"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 200 OK
         code: 200
-        duration: 206.717µs
+        duration: 233.284µs
     - id: 16
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 247
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
         body: '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"externalId":"rec-bob","userName":"rec-bob","name":{"givenName":"bob","familyName":"Test"},"displayName":"bob Test","emails":[{"value":"rec-bob@example.com","primary":true}],"active":false}'
-        form: {}
         headers:
             Accept:
                 - application/scim+json
             Content-Type:
                 - application/scim+json
-        url: http://127.0.0.1:18080/scim/v2/Users/4a3ed0459aed1a5a0df82f8496dba951
+        url: http://127.0.0.1:18080/scim/v2/Users/5756082ef6baf521024f60732c67fef4
         method: PUT
       response:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 473
-        uncompressed: false
         body: |
-            {"active":false,"displayName":"bob Test","emails":[{"primary":true,"value":"rec-bob@example.com"}],"externalId":"rec-bob","id":"4a3ed0459aed1a5a0df82f8496dba951","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Users/4a3ed0459aed1a5a0df82f8496dba951","resourceType":"User"},"name":{"familyName":"Test","givenName":"bob"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"rec-bob"}
+            {"active":false,"displayName":"bob Test","emails":[{"primary":true,"value":"rec-bob@example.com"}],"externalId":"rec-bob","id":"5756082ef6baf521024f60732c67fef4","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Users/5756082ef6baf521024f60732c67fef4","resourceType":"User"},"name":{"familyName":"Test","givenName":"bob"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"rec-bob"}
         headers:
             Content-Length:
                 - "473"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
             Location:
-                - http://127.0.0.1:18080/scim/v2/Users/4a3ed0459aed1a5a0df82f8496dba951
+                - http://127.0.0.1:18080/scim/v2/Users/5756082ef6baf521024f60732c67fef4
         status: 200 OK
         code: 200
-        duration: 240.238µs
+        duration: 251.724µs
     - id: 17
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 0
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: ""
-        form: {}
+        form:
+            count:
+                - "100"
+            filter:
+                - externalId eq "organization:rec-acme"
+            startIndex:
+                - "1"
         headers:
             Accept:
                 - application/scim+json
@@ -707,35 +608,33 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 581
-        uncompressed: false
         body: |
-            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"displayName":"rec-acme","externalId":"organization:rec-acme","id":"b1d782ffb16315a6724b062ee256aa57","members":[{"value":"f13108db1b6e55cc609f8494f56daa4f"},{"value":"4a3ed0459aed1a5a0df82f8496dba951"}],"meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Groups/b1d782ffb16315a6724b062ee256aa57","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}]}
+            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"displayName":"rec-acme","externalId":"organization:rec-acme","id":"c8b07f96982a498dbd9fd5433b31c311","members":[{"value":"e8b957d55fc194b8c20d1c01c804387b"},{"value":"5756082ef6baf521024f60732c67fef4"}],"meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Groups/c8b07f96982a498dbd9fd5433b31c311","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}]}
         headers:
             Content-Length:
                 - "581"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 200 OK
         code: 200
-        duration: 167.965µs
+        duration: 205.034µs
     - id: 18
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 0
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: ""
-        form: {}
+        form:
+            count:
+                - "100"
+            filter:
+                - externalId eq "role:rec-admin"
+            startIndex:
+                - "1"
         headers:
             Accept:
                 - application/scim+json
@@ -745,35 +644,31 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 530
-        uncompressed: false
         body: |
-            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"displayName":"rec-admin","externalId":"role:rec-admin","id":"a8a888f54aa35b121b686447eec9f666","members":[{"value":"f13108db1b6e55cc609f8494f56daa4f"}],"meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Groups/a8a888f54aa35b121b686447eec9f666","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}]}
+            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":1,"startIndex":1,"itemsPerPage":1,"Resources":[{"displayName":"rec-admin","externalId":"role:rec-admin","id":"33baac2369d2ac6c035e42fe0d95160e","members":[{"value":"e8b957d55fc194b8c20d1c01c804387b"}],"meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Groups/33baac2369d2ac6c035e42fe0d95160e","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}]}
         headers:
             Content-Length:
                 - "530"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 200 OK
         code: 200
-        duration: 185.835µs
+        duration: 202.624µs
     - id: 19
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 0
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: ""
-        form: {}
+        form:
+            count:
+                - "100"
+            startIndex:
+                - "1"
         headers:
             Accept:
                 - application/scim+json
@@ -783,35 +678,31 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 981
-        uncompressed: false
         body: |
-            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":2,"startIndex":1,"itemsPerPage":2,"Resources":[{"displayName":"rec-acme","externalId":"organization:rec-acme","id":"b1d782ffb16315a6724b062ee256aa57","members":[{"value":"f13108db1b6e55cc609f8494f56daa4f"},{"value":"4a3ed0459aed1a5a0df82f8496dba951"}],"meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Groups/b1d782ffb16315a6724b062ee256aa57","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]},{"displayName":"rec-admin","externalId":"role:rec-admin","id":"a8a888f54aa35b121b686447eec9f666","members":[{"value":"f13108db1b6e55cc609f8494f56daa4f"}],"meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Groups/a8a888f54aa35b121b686447eec9f666","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}]}
+            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":2,"startIndex":1,"itemsPerPage":2,"Resources":[{"displayName":"rec-acme","externalId":"organization:rec-acme","id":"c8b07f96982a498dbd9fd5433b31c311","members":[{"value":"e8b957d55fc194b8c20d1c01c804387b"},{"value":"5756082ef6baf521024f60732c67fef4"}],"meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Groups/c8b07f96982a498dbd9fd5433b31c311","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]},{"displayName":"rec-admin","externalId":"role:rec-admin","id":"33baac2369d2ac6c035e42fe0d95160e","members":[{"value":"e8b957d55fc194b8c20d1c01c804387b"}],"meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Groups/33baac2369d2ac6c035e42fe0d95160e","resourceType":"Group"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"]}]}
         headers:
             Content-Length:
                 - "981"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 200 OK
         code: 200
-        duration: 202.766µs
+        duration: 299.266µs
     - id: 20
       request:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
         content_length: 0
-        transfer_encoding: []
-        trailer: {}
         host: 127.0.0.1:18080
-        remote_addr: ""
-        request_uri: ""
-        body: ""
-        form: {}
+        form:
+            count:
+                - "100"
+            startIndex:
+                - "1"
         headers:
             Accept:
                 - application/scim+json
@@ -821,19 +712,16 @@ interactions:
         proto: HTTP/1.1
         proto_major: 1
         proto_minor: 1
-        transfer_encoding: []
-        trailer: {}
         content_length: 1280
-        uncompressed: false
         body: |
-            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":2,"startIndex":1,"itemsPerPage":2,"Resources":[{"active":true,"displayName":"ada Test","emails":[{"primary":true,"value":"rec-ada@example.com"}],"externalId":"rec-ada","id":"f13108db1b6e55cc609f8494f56daa4f","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Users/f13108db1b6e55cc609f8494f56daa4f","resourceType":"User"},"name":{"familyName":"Test","givenName":"ada"},"phoneNumbers":[{"primary":true,"value":"+12025550142"}],"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"},"userName":"rec-ada"},{"active":false,"displayName":"bob Test","emails":[{"primary":true,"value":"rec-bob@example.com"}],"externalId":"rec-bob","id":"4a3ed0459aed1a5a0df82f8496dba951","meta":{"created":"2026-12-27T10:38:07Z","lastModified":"2026-12-27T10:38:07Z","location":"http://127.0.0.1:18080/scim/v2/Users/4a3ed0459aed1a5a0df82f8496dba951","resourceType":"User"},"name":{"familyName":"Test","givenName":"bob"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"rec-bob"}]}
+            {"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"totalResults":2,"startIndex":1,"itemsPerPage":2,"Resources":[{"active":true,"displayName":"ada Test","emails":[{"primary":true,"value":"rec-ada@example.com"}],"externalId":"rec-ada","id":"e8b957d55fc194b8c20d1c01c804387b","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Users/e8b957d55fc194b8c20d1c01c804387b","resourceType":"User"},"name":{"familyName":"Test","givenName":"ada"},"phoneNumbers":[{"primary":true,"value":"+12025550142"}],"schemas":["urn:ietf:params:scim:schemas:core:2.0:User","urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"R\u0026D"},"userName":"rec-ada"},{"active":false,"displayName":"bob Test","emails":[{"primary":true,"value":"rec-bob@example.com"}],"externalId":"rec-bob","id":"5756082ef6baf521024f60732c67fef4","meta":{"created":"2026-12-28T00:05:23Z","lastModified":"2026-12-28T00:05:23Z","location":"http://127.0.0.1:18080/scim/v2/Users/5756082ef6baf521024f60732c67fef4","resourceType":"User"},"name":{"familyName":"Test","givenName":"bob"},"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"rec-bob"}]}
         headers:
             Content-Length:
                 - "1280"
             Content-Type:
                 - application/scim+json
             Date:
-                - Sun, 27 Dec 2026 10:38:07 GMT
+                - Mon, 28 Dec 2026 00:05:23 GMT
         status: 200 OK
         code: 200
-        duration: 245.747µs
+        duration: 238.684µs

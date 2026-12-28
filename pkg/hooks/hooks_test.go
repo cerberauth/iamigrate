@@ -105,6 +105,10 @@ func TestParseRejects(t *testing.T) {
 		"unknown handler": {"version: 1\nevents: {import.after: {handler: h}}", `handler "h" is not declared`},
 		"bad on_failure": {"version: 1\nhandlers: {h: {webhook: {url: 'http://x', secret_env: X}}}\nevents: {import.after: {handler: h, on_failure: retry}}",
 			"on_failure must be"},
+		"unknown webhook key": {"version: 1\nhandlers:\n  h:\n    webhook:\n      url: http://x\n      secret_env: X\n      oops: 1",
+			"line 7: field oops not found"},
+		"unknown event key": {"version: 1\nhandlers: {h: {webhook: {url: 'http://x', secret_env: X}}}\nevents:\n  import.after:\n    - handler: h\n      oops: 1",
+			"line 6: field oops not found"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := hooks.Parse([]byte(tc.yaml))
